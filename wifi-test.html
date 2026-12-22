@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>와이파이 시험</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Nanum+Gothic:wght@400;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--night:#18213f;--panel:#26325a;--line:#465487;--paper:#fafcfe;--pale:#c9d4ec;--moon:#ffcb45;--ink:#1a2238}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--night);color:var(--paper);font:18px/1.5 "Nanum Gothic",sans-serif;word-break:keep-all}
+h1,h2,button,.n{font-family:Jua,"Nanum Gothic",sans-serif;font-weight:400}
+h1,h2,p,ol{margin:0}
+main{max-width:1040px;margin:auto;padding:28px 20px;display:grid;gap:22px}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.15}
+h2{font-size:26px}
+#result{background:var(--panel);border-radius:22px;padding:18px 22px;font:400 26px/1.35 Jua,sans-serif}
+#result.ok{background:var(--moon);color:var(--ink)}
+#result.bad{background:#b9331f}
+#steps{list-style:none;padding:0;display:grid;gap:10px}
+#steps li{background:var(--panel);border-radius:18px;padding:12px 18px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center}
+#steps b{font:400 22px/1.2 Jua,sans-serif}
+#steps small{display:block;font-size:16px;color:var(--pale);overflow-wrap:anywhere}
+#steps [data-s=ok] b{color:var(--moon)}
+#steps [data-s=bad] b{color:#ff9c88}
+button{font-size:30px;min-height:84px;padding:14px 28px;border:0;border-radius:18px;background:var(--moon);color:var(--ink);cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.45}
+:focus-visible{outline:4px solid #fff;outline-offset:3px}
+#tabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+#tabs div{background:var(--panel);border-radius:18px;padding:14px;text-align:center}
+#tabs .me{box-shadow:inset 0 0 0 4px var(--moon)}
+#tabs .n{font-size:48px;line-height:1.1}
+.pale{color:var(--pale)}
+</style>
+</head>
+<body>
+<main>
+  <h1>학교 와이파이 시험</h1>
+  <p id="result" role="status">확인하고 있어요. 잠시 기다려 주세요.</p>
+  <ol id="steps"></ol>
+  <button id="tap" disabled>눌러 보세요</button>
+  <p class="pale">한 태블릿에서 누르면 다른 태블릿의 숫자도 바로 올라가야 해요.</p>
+  <h2 id="cnt">접속한 태블릿 0대</h2>
+  <div id="tabs"></div>
+</main>
+<script type="module">
+const SDK='https://www.gstatic.com/firebasejs/10.12.2/';
+const $=i=>document.getElementById(i);
+const STEPS={cfg:'설정값 확인',sdk:'Firebase 프로그램 받기',auth:'익명 로그인',db:'데이터베이스 연결',save:'저장하고 다시 읽기',ws:'빠른 연결 (웹소켓)',two:'다른 태블릿과 주고받기',re:'끊긴 뒤 다시 연결'};
+const st={};
+for(const k in STEPS){
+  const li=document.createElement('li');li.id='s-'+k;li.innerHTML=`<b></b><span>${STEPS[k]}<small></small></span>`;$('steps').append(li);
+  mark(k,'wait','');
+}
+mark('two','wait','다른 태블릿에서도 이 페이지를 열고 버튼을 눌러 주세요.');
+mark('re','wait','태블릿 와이파이를 껐다가 10초 뒤에 켜 보세요.');
+function mark(k,s,msg){
+  st[k]=s;const li=$('s-'+k);li.dataset.s=s;
+  li.querySelector('b').textContent={ok:'○ 됨',bad:'✕ 안 됨',wait:'… 대기'}[s];
+  li.querySelector('small').textContent=msg;verdict();
+}
+function verdict(){
+  const r=$('result'),bad=['cfg','sdk','auth','db','save'].find(k=>st[k]==='bad');
+  let c='',t='확인하고 있어요. 잠시 기다려 주세요.';
+  if(bad){c='bad';t=`"${STEPS[bad]}"에서 멈췄어요. 이 화면을 사진으로 찍어 두세요.`}
+  else if(st.save==='ok'){
+    if(st.two==='ok'&&st.re==='ok'){c='ok';t='모두 통과! 이 와이파이에서 게임을 할 수 있어요.'}
+    else if(st.two==='ok')t='거의 다 됐어요. 이제 와이파이를 껐다 켜 보세요.';
+    else t='이 태블릿은 연결됐어요. 이제 다른 태블릿과 확인해 보세요.';
+  }
+  r.className=c;r.textContent=t;
+}
+const limit=(p,sec)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(`${sec}초 동안 대답이 없어요.`)),sec*1000))]);
+const why=e=>e?.code||e?.message||String(e);
+async function step(k,sec,f){
+  const t=performance.now();
+  try{const v=await limit(f(),sec);mark(k,'ok',`${((performance.now()-t)/1000).toFixed(1)}초 걸렸어요.`);return v}
+  catch(e){mark(k,'bad',why(e));throw e}
+}
+function rawSocket(url){
+  const u=new URL(url),local=u.protocol==='http:',ns=u.searchParams.get('ns')||u.hostname.split('.')[0];
+  return new Promise((ok,no)=>{const w=new WebSocket(`${local?'ws':'wss'}://${u.host}/.ws?v=5&ns=${ns}`);w.onopen=()=>{ok();w.close()};w.onerror=()=>no(new Error('막혔어요. 느린 방식으로 대신 연결해요.'))});
+}
+async function run(){
+  let cfg,appName;
+  await step('cfg',10,async()=>{
+    ({firebaseConfig:cfg,APP_NAME:appName}=await import('./js/firebase-config.js'));
+    if(!cfg.apiKey||!cfg.databaseURL)throw new Error('js/firebase-config.js에 설정값이 아직 없어요.');
+  });
+  step('ws',15,()=>rawSocket(cfg.databaseURL)).catch(()=>{});
+  const [P,A,D]=await step('sdk',20,()=>Promise.all(['app','auth','database'].map(n=>import(`${SDK}firebase-${n}.js`))));
+  const app=P.initializeApp(cfg,appName);
+  const uid=await step('auth',20,async()=>(await A.signInAnonymously(A.getAuth(app))).user.uid);
+  const db=D.getDatabase(app),name=10+Math.floor(Math.random()*90),tab='t'+Math.random().toString(36).slice(2,10);
+  const mine=D.ref(db,`wifiTest/${uid}/${tab}`);
+  let count=0,on=false,lost=0,first,seen={};
+  const opened=new Promise(r=>first=r);
+  const put=()=>D.set(mine,{name,count,at:D.serverTimestamp()});
+  D.onValue(D.ref(db,'.info/connected'),s=>{
+    const now=s.val()===true;
+    if(now){
+      first();
+      // 페이지를 닫거나 연결이 끊기면 서버가 이 기록을 지웁니다.
+      D.onDisconnect(mine).remove().catch(()=>{});
+      if(lost)put().then(()=>{mark('re','ok',`${lost}번 끊겼다가 다시 연결됐어요.`)}).catch(e=>mark('re','bad',why(e)));
+    }else if(on){lost++;mark('re','wait','지금 끊겼어요. 와이파이를 다시 켜 주세요.')}
+    on=now;
+  });
+  await step('db',30,()=>opened);
+  await step('save',20,async()=>{
+    await put();
+    if((await D.get(mine)).val()?.name!==name)throw new Error('저장한 값과 읽은 값이 달라요.');
+  });
+  D.onValue(D.ref(db,'wifiTest'),s=>{
+    const list=Object.entries(s.val()||{}).flatMap(([u,o])=>Object.entries(o).map(([t,v])=>({...v,id:u+t,me:t===tab})));
+    $('cnt').textContent=`접속한 태블릿 ${list.length}대`;
+    $('tabs').replaceChildren(...list.map(v=>{const d=document.createElement('div');if(v.me)d.className='me';d.innerHTML='<p></p><p class="n"></p>';d.children[0].textContent=v.me?`나 (${v.name})`:`태블릿 ${v.name}`;d.children[1].textContent=v.count;return d}));
+    for(const v of list)if(!v.me){if(v.id in seen&&v.count>seen[v.id])mark('two','ok','다른 태블릿이 누른 것이 여기에 보였어요.');seen[v.id]=v.count}
+  },e=>mark('two','bad',why(e)));
+  $('tap').disabled=false;
+  $('tap').onclick=()=>{count++;put().catch(e=>mark('save','bad',why(e)))};
+}
+run().catch(e=>console.warn('시험 멈춤:',why(e)));
+</script>
+</body>
+</html>
