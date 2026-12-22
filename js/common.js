@@ -1,0 +1,27 @@
+// 여러 화면이 함께 쓰는 작은 도구들
+import { num, byNum } from './engine.js';
+export const $ = (s) => document.querySelector(s);
+export const keys = (o) => Object.keys(o || {}).sort(byNum);
+export const no = (k) => num(k) + '번';
+export const list = (ks) => ks.map(no).join(', ');
+export const DAYS = ['첫째', '둘째', '셋째', '넷째', '다섯째', '여섯째', '일곱째', '여덟째', '아홉째', '열째'];
+export const day = (r) => (DAYS[r - 1] ? DAYS[r - 1] + ' 날' : r + '일째');
+export const isJp = (role) => role === '친일파' || role === '헌병';
+export const TEAM = { kr: '대한민국 팀', jp: '친일파 팀' };
+export const cols = (n) => (n <= 12 ? 6 : n <= 21 ? 7 : n <= 24 ? 8 : 10);
+export function clock(pub, now) {
+  if (pub.paused) return '멈춤 ' + Math.ceil(pub.left / 1000);
+  if (!pub.deadline) return '';
+  return String(Math.max(0, Math.ceil((pub.deadline - now) / 1000)));
+}
+export function title(pub) {
+  const d = day(pub.round);
+  return { lobby: '대기실', role: '역할 확인', night: `${d} 밤`, morning: `${d} 아침`, talk: `${d} 토의`, vote: `${d} 투표`, result: `${d} 투표 결과`, end: '게임 끝' }[pub.phase];
+}
+export function failed(sel, e) {
+  console.error(e);
+  $(sel).innerHTML = '<div class="join"><h2>연결하지 못했어요</h2><p class="small">와이파이를 확인하고 다시 눌러 주세요.</p><button class="go" onclick="location.reload()">다시 연결하기</button></div>';
+}
+export const offline = (db) => { let t; db.onConnection((ok) => { clearTimeout(t); if (ok) $('#net').hidden = true; else t = setTimeout(() => { $('#net').hidden = false; }, 2500); }); };
+// 역할 공개 명단 (게임이 끝난 뒤에만 씀)
+export const people = (reveal, alive, me) => `<div class="people">${keys(reveal).map((k) => { const p = reveal[k]; return `<div class="${isJp(p.role) ? 'jp' : 'kr'}${k === me ? ' me' : ''}"><span class="n">${num(k)}</span><p><b>${p.role}</b> ${p.who || ''}<small>${p.fact || ''}${alive?.[k] ? '' : ' (탈락)'}</small></p></div>`; }).join('')}</div>`;

@@ -1,0 +1,145 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "wifiTest": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "$tab": {
+          ".validate": "newData.hasChildren(['name', 'count', 'at'])",
+          "name": {
+            ".validate": "newData.isNumber() && newData.val() >= 10 && newData.val() <= 99"
+          },
+          "count": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "mafia": {
+      "index": {
+        ".read": "auth != null",
+        "$c": {
+          ".write": "auth != null && (newData.exists() ? newData.parent().parent().child('rooms/' + $c + '/meta/host').val() === auth.uid : (data.val() < now - 86400000 || root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid))",
+          ".validate": "newData.val() === now"
+        }
+      },
+      "rooms": {
+        "$c": {
+          ".read": "auth != null && data.child('meta/host').val() === auth.uid",
+          ".write": "auth != null && ((!data.exists() && newData.child('meta/host').val() === auth.uid) || data.child('meta/host').val() === auth.uid || (!newData.exists() && data.child('meta/createdAt').val() < now - 86400000))",
+          ".validate": "$c.matches(/^[0-9][0-9][0-9][0-9]$/) && newData.hasChildren(['meta', 'pub'])",
+          "meta": {
+            "host": {
+              ".validate": "newData.val() === auth.uid"
+            },
+            "createdAt": {
+              ".validate": "newData.val() === now || newData.val() === data.val()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "pub": {
+            ".read": "auth != null"
+          },
+          "seats": {
+            ".read": "auth != null",
+            "$n": {
+              ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('mafia/rooms/' + $c).child('pub/open/' + $n).val() === true && newData.parent().parent().child('uids/' + auth.uid).val() === $n) || (root.child('mafia/rooms/' + $c).child('pub/phase').val() === 'lobby' && data.val() === auth.uid && !newData.exists()))"
+            }
+          },
+          "uids": {
+            "$u": {
+              ".read": "auth != null && auth.uid === $u",
+              ".write": "auth != null && auth.uid === $u && (root.child('mafia/rooms/' + $c).child('pub/phase').val() === 'lobby' || !data.exists()) && (!newData.exists() || newData.parent().parent().child('seats/' + newData.val()).val() === auth.uid) && (!data.exists() || data.val() === newData.val() || newData.parent().parent().child('seats/' + data.val()).val() !== auth.uid)",
+              ".validate": "newData.isString() && newData.val().matches(/^n[0-9]+$/)"
+            }
+          },
+          "online": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
+            "$n": {
+              "$id": {
+                ".write": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n",
+                ".validate": "newData.val() === true && $id.length < 20"
+              }
+            }
+          },
+          "ack": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
+            "$n": {
+              ".write": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && root.child('mafia/rooms/' + $c).child('pub/phase').val() === 'role'",
+              ".validate": "newData.val() === true"
+            }
+          },
+          "secret": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
+            "$g": {
+              "$n": {
+                ".read": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'lobby' && $g === 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val()"
+              }
+            }
+          },
+          "picks": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
+            "$r": {
+              "$n": {
+                ".read": "auth != null && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'lobby' && $r.beginsWith('g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + 'r') && (root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n || (root.child('mafia/rooms/' + $c).child('secret/' + 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + '/' + $n + '/spy').val() === true && root.child('mafia/rooms/' + $c).child('secret/' + 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + '/' + root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() + '/spy').val() === true && root.child('mafia/rooms/' + $c).child('pub/alive/' + root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val()).val() === true))",
+                ".write": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && newData.exists() && root.child('mafia/rooms/' + $c).child('pub/phase').val() === 'night' && $r === 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + 'r' + root.child('mafia/rooms/' + $c).child('pub/round').val() && root.child('mafia/rooms/' + $c).child('pub/alive/' + $n).val() === true && root.child('mafia/rooms/' + $c).child('pub/deadline').val() > now",
+                ".validate": "newData.isString() && newData.val().matches(/^n[0-9]+$/) && root.child('mafia/rooms/' + $c).child('pub/alive/' + newData.val()).val() === true && (newData.val() !== $n || root.child('mafia/rooms/' + $c).child('secret/' + 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + '/' + $n + '/self').val() === true)"
+              }
+            }
+          },
+          "votes": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
+            "$r": {
+              "$n": {
+                ".read": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'lobby' && $r.beginsWith('g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + 'r')",
+                ".write": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && newData.exists() && root.child('mafia/rooms/' + $c).child('pub/phase').val() === 'vote' && $r === 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + 'r' + root.child('mafia/rooms/' + $c).child('pub/round').val() && root.child('mafia/rooms/' + $c).child('pub/alive/' + $n).val() === true && root.child('mafia/rooms/' + $c).child('pub/deadline').val() > now",
+                ".validate": "newData.isString() && newData.val().matches(/^n[0-9]+$/) && root.child('mafia/rooms/' + $c).child('pub/alive/' + newData.val()).val() === true && (newData.val() !== $n)"
+              }
+            }
+          },
+          "predict": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
+            "$g": {
+              "$n": {
+                ".read": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'lobby' && $g === 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val()",
+                ".write": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'lobby' && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'end' && $g === 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val() && root.child('mafia/rooms/' + $c).child('pub/open/' + $n).val() === true && root.child('mafia/rooms/' + $c).child('pub/alive/' + $n).val() !== true",
+                ".validate": "newData.val() === 'kr' || newData.val() === 'jp'"
+              }
+            }
+          },
+          "admins": {
+            "$u": {
+              ".read": "auth != null && auth.uid === $u"
+            }
+          },
+          "adminReq": {
+            "$u": {
+              ".read": "auth != null && auth.uid === $u",
+              ".write": "auth != null && auth.uid === $u && root.child('mafia/rooms/' + $c).child('meta').exists()",
+              ".validate": "newData.isNumber() && newData.val() >= 100 && newData.val() <= 999"
+            }
+          },
+          "cmd": {
+            "$id": {
+              ".write": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true) && root.child('mafia/rooms/' + $c).child('meta').exists()",
+              ".validate": "newData.hasChildren(['type', 'n']) && newData.child('type').val() === 'revive'"
+            }
+          },
+          "gm": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,68 @@
+// database.rules.json을 만드는 파일입니다. 규칙을 고칠 때는 여기를 고치고 `node tests/make-rules.mjs`를 실행하세요.
+import { writeFileSync } from 'node:fs';
+const R = "root.child('mafia/rooms/' + $c)";
+const at = (p) => `${R}.child(${p}).val()`;
+const host = `${at("'meta/host'")} === auth.uid`;
+const staff = `auth != null && (${host} || ${at("'admins/' + auth.uid")} === true)`;
+const me = at("'uids/' + auth.uid");
+const mine = `auth != null && ${me} === $n`;
+const phase = at("'pub/phase'");
+const game = `'g' + ${at("'pub/game'")}`;
+const nowKey = `$r === ${game} + 'r' + ${at("'pub/round'")}`;
+const playing = `${phase} !== 'lobby'`;
+const alive = (x) => `${at(`'pub/alive/' + ${x}`)} === true`;
+const spy = (x) => `${R}.child('secret/' + ${game} + '/' + ${x} + '/spy').val() === true`;
+const day = 86400000;
+const no = { '.validate': false };
+
+// 고르기와 투표: 정해진 단계, 정해진 시간, 살아 있는 사람만
+const choose = (p, self) => ({
+  '.write': `${mine} && newData.exists() && ${phase} === '${p}' && ${nowKey} && ${alive('$n')} && ${at("'pub/deadline'")} > now`,
+  '.validate': `newData.isString() && newData.val().matches(/^n[0-9]+$/) && ${alive('newData.val()')} && (newData.val() !== $n${self ? ` || ${R}.child('secret/' + ${game} + '/' + $n + '/self').val() === true` : ''})`
+});
+const ownNow = `${mine} && ${playing} && $r.beginsWith(${game} + 'r')`;
+
+const rules = { rules: {
+  '.read': false, '.write': false,
+  wifiTest: { '.read': 'auth != null', $uid: { '.write': 'auth != null && auth.uid === $uid', $tab: {
+    '.validate': "newData.hasChildren(['name', 'count', 'at'])",
+    name: { '.validate': 'newData.isNumber() && newData.val() >= 10 && newData.val() <= 99' },
+    count: { '.validate': 'newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999' },
+    at: { '.validate': 'newData.val() === now' }, $other: no } } },
+  mafia: {
+    index: { '.read': 'auth != null', $c: {
+      '.write': `auth != null && (newData.exists() ? newData.parent().parent().child('rooms/' + $c + '/meta/host').val() === auth.uid : (data.val() < now - ${day} || ${host}))`,
+      '.validate': 'newData.val() === now' } },
+    rooms: { $c: {
+      '.read': "auth != null && data.child('meta/host').val() === auth.uid",
+      '.write': `auth != null && ((!data.exists() && newData.child('meta/host').val() === auth.uid) || data.child('meta/host').val() === auth.uid || (!newData.exists() && data.child('meta/createdAt').val() < now - ${day}))`,
+      '.validate': "$c.matches(/^[0-9][0-9][0-9][0-9]$/) && newData.hasChildren(['meta', 'pub'])",
+      meta: { host: { '.validate': 'newData.val() === auth.uid' }, createdAt: { '.validate': 'newData.val() === now || newData.val() === data.val()' }, $other: no },
+      pub: { '.read': 'auth != null' },
+      seats: { '.read': 'auth != null', $n: {
+        '.write': `auth != null && ((!data.exists() && newData.val() === auth.uid && ${at("'pub/open/' + $n")} === true && newData.parent().parent().child('uids/' + auth.uid).val() === $n) || (${phase} === 'lobby' && data.val() === auth.uid && !newData.exists()))` } },
+      uids: { $u: {
+        '.read': 'auth != null && auth.uid === $u',
+        '.write': `auth != null && auth.uid === $u && (${phase} === 'lobby' || !data.exists()) && (!newData.exists() || newData.parent().parent().child('seats/' + newData.val()).val() === auth.uid) && (!data.exists() || data.val() === newData.val() || newData.parent().parent().child('seats/' + data.val()).val() !== auth.uid)`,
+        '.validate': 'newData.isString() && newData.val().matches(/^n[0-9]+$/)' } },
+      online: { '.read': staff, $n: { $id: { '.write': mine, '.validate': 'newData.val() === true && $id.length < 20' } } },
+      ack: { '.read': staff, $n: { '.write': `${mine} && ${phase} === 'role'`, '.validate': 'newData.val() === true' } },
+      secret: { '.read': staff, $g: { $n: { '.read': `${mine} && ${playing} && $g === ${game}` } } },
+      picks: { '.read': staff, $r: { $n: {
+        '.read': `auth != null && ${playing} && $r.beginsWith(${game} + 'r') && (${me} === $n || (${spy('$n')} && ${spy(me)} && ${alive(me)}))`,
+        ...choose('night', true) } } },
+      votes: { '.read': staff, $r: { $n: { '.read': ownNow, ...choose('vote', false) } } },
+      predict: { '.read': staff, $g: { $n: {
+        '.read': `${mine} && ${playing} && $g === ${game}`,
+        '.write': `${mine} && ${playing} && ${phase} !== 'end' && $g === ${game} && ${at("'pub/open/' + $n")} === true && ${at("'pub/alive/' + $n")} !== true`,
+        '.validate': "newData.val() === 'kr' || newData.val() === 'jp'" } } },
+      admins: { $u: { '.read': 'auth != null && auth.uid === $u' } },
+      adminReq: { $u: { '.read': 'auth != null && auth.uid === $u', '.write': `auth != null && auth.uid === $u && ${R}.child('meta').exists()`,
+        '.validate': 'newData.isNumber() && newData.val() >= 100 && newData.val() <= 999' } },
+      cmd: { $id: { '.write': `${staff} && ${R}.child('meta').exists()`, '.validate': "newData.hasChildren(['type', 'n']) && newData.child('type').val() === 'revive'" } },
+      gm: { '.read': staff }
+    } }
+  }
+} };
+writeFileSync(new URL('../database.rules.json', import.meta.url), JSON.stringify(rules, null, 2) + '\n');
+console.log('database.rules.json 만들기 끝');

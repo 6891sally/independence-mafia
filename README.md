@@ -1,0 +1,14 @@
+# 독립운동가 마피아
+
+초등학교 5학년 교실에서 각자 태블릿으로 하는 실시간 마피아 게임입니다. (버전 1)
+
+| 파일 | 쓰는 곳 |
+|---|---|
+| `host.html` | 진행 화면. 교실 컴퓨터에서 열어 TV에 띄웁니다. |
+| `play.html` | 학생 태블릿 |
+| `secret.html` | 선생님 확인. 선생님 휴대폰으로 진행 화면의 QR을 찍어 엽니다. |
+| `wifi-test.html` | 와이파이 시험 |
+
+- 밤 결과와 승패 계산: `js/engine.js` (시험: `npm test`)
+- 보안 규칙: `tests/make-rules.mjs`를 고친 뒤 실행하면 `database.rules.json`이 만들어집니다. Firebase에 게시해야 적용됩니다.
+- 가짜 학생 20명 시험: `tests/full-game.mjs`
