@@ -11,14 +11,14 @@ const emu = new URLSearchParams(location.search).get('emu');
 const KEY = 'mafia-host' + (emu || '');
 let db, code = '', room = null, ref = null, off = null, offHost = null, busy = false, asked = '';
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: (v) => { try { localStorage.setItem(KEY, v); } catch {} } };
-const link = (page) => { const u = new URL(page, location.href); u.search = ''; u.hash = ''; u.searchParams.set('room', code); if (emu !== null) u.searchParams.set('emu', page === 'play.html' ? 'a' : 'p'); return u.href; };
+const link = (page) => { const u = new URL(page, location.href); u.search = ''; u.hash = ''; u.searchParams.set('room', code); if (emu !== null) u.searchParams.set('emu', page === 'play.html' ? 'a' : emu); return u.href; };
 
 function openRoom(c) {
   code = c; store.set(c); ref = makeReferee(db, c, () => room);
   off = db.on(`rooms/${c}`, (v) => {
     if (!v) { off?.(); offHost?.(); off = null; code = ''; room = null; store.set(''); return draw(); }
-    room = v; draw(); askPhone();
-    // 선생님 휴대폰에서 보낸 부탁(탈락 되돌리기)을 처리
+    room = v; draw();
+    // 선생님 창에서 보낸 부탁(탈락 되돌리기)을 처리
     for (const [id, m] of Object.entries(v.cmd || {})) { db.update(`rooms/${c}/cmd`, { [id]: null }); if (m.type === 'revive') run(() => ref.revive(m.n)); }
   });
   offHost = db.presence(`rooms/${c}/pub/hostOn`, true, false);
@@ -37,13 +37,6 @@ function ask(h, p, buttons, extra = '') {
 }
 $('#dlg').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const f = acts[b.dataset.i]; $('#dlg').close(); asked = ''; f?.(); });
 $('#dlg').addEventListener('close', () => { asked = ''; });
-function askPhone() {
-  const reqs = Object.entries(room.adminReq || {}); if (!reqs.length) { if (asked) $('#dlg').close(); return; }
-  const id = JSON.stringify(reqs); if (asked === id || ($('#dlg').open && !asked)) return;
-  ask('선생님 휴대폰을 허락할까요?', '휴대폰에 나온 숫자와 같은 단추만 누르세요. 허락한 기기는 모두의 역할을 볼 수 있어요.',
-    [...reqs.map(([u, n]) => [`${n}`, () => run(() => ref.allowPhone(u)), 'go']), ['모두 거절', () => reqs.forEach(([u]) => ref.denyPhone(u))]]);
-  asked = id;
-}
 
 const step = (id, label, value, min, max) => `<div><b>${label}</b><span class="step"><button data-step="${id}" data-d="-1" aria-label="${label} 줄이기" ${value <= min ? 'disabled' : ''}>−</button><output>${value}</output><button data-step="${id}" data-d="1" aria-label="${label} 늘리기" ${value >= max ? 'disabled' : ''}>+</button></span></div>`;
 function lobby() {
@@ -93,7 +86,7 @@ function draw() {
     shown = all; const y = $('#main').scrollTop, f = document.activeElement?.dataset, sel = f?.step ? `[data-step="${f.step}"][data-d="${f.d}"]` : f?.act ? `[data-act="${f.act}"]` : '';
     $('#host>header').innerHTML = head; $('#main').innerHTML = v; $('#bar').innerHTML = b; $('#main').scrollTop = y; if (sel) $(sel)?.focus(); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight;
   }
-  tick();
+  tick(); tell();
 }
 function tick() {
   const t = $('#time'), p = room?.pub; if (!t || !p) return;
@@ -102,31 +95,53 @@ function tick() {
   const b = $('#pause'); if (b) b.disabled = !p.paused && p.deadline <= db.now();
 }
 
-function next() {
+function next(say = ask) {
   const p = room.pub;
   if (p.phase === 'lobby') {
     const s = { ...DEFAULTS, ...room.gm.set }, miss = keys(openNumbers(s)).filter((k) => !room.seats?.[k]);
     if (!miss.length) return run(() => ref.next());
     const t = { ...s, absent: { ...s.absent, ...Object.fromEntries(miss.map((k) => [k, true])) } }, bad = problem(t);
-    return ask(`${list(miss)}이 아직 안 들어왔어요`, bad ? `이 번호를 빼면 시작할 수 없어요. ${bad}` : '결석으로 빼고 시작할까요?', [['더 기다리기', null], ...(bad ? [] : [['빼고 시작하기', () => run(async () => { await ref.setup({ absent: t.absent }); await ref.next(); }), 'go']])]);
+    return say(`${list(miss)}이 아직 안 들어왔어요`, bad ? `이 번호를 빼면 시작할 수 없어요. ${bad}` : '결석으로 빼고 시작할까요?', [['더 기다리기', null], ...(bad ? [] : [['빼고 시작하기', () => run(async () => { await ref.setup({ absent: t.absent }); await ref.next(); }), 'go']])]);
   }
   const what = { night: 'picks', vote: 'votes' }[p.phase], n = keys(p.alive).length;
   const left = p.phase === 'role' ? keys(p.open).length - keys(room.ack).length : what ? n - picked(what) : 0;
   const early = p.phase === 'role' || p.paused || p.deadline > db.now();
-  if (left > 0 && early) return ask(`아직 ${left}명이 ${p.phase === 'role' ? '확인하지' : '고르지'} 않았어요`, '그래도 넘어갈까요?', [['더 기다리기', null], ['넘어가기', () => run(() => ref.next()), 'go']]);
+  if (left > 0 && early) return say(`아직 ${left}명이 ${p.phase === 'role' ? '확인하지' : '고르지'} 않았어요`, '그래도 넘어갈까요?', [['더 기다리기', null], ['넘어가기', () => run(() => ref.next()), 'go']]);
   run(() => ref.next());
 }
 function menu() {
   const p = room.pub, game = !['lobby', 'end'].includes(p.phase), out = p.phase === 'lobby' ? [] : keys(p.open).filter((k) => !p.alive?.[k]);
   ask('더 보기', '', [
-    ['선생님 휴대폰 연결', phone],
+    ['선생님 창 열기', teacher],
     ...(out.length ? [['탈락 되돌리기', () => ask('누구를 되돌릴까요?', '누르면 다시 게임에 참여해요.', [...out.map((k) => [no(k), () => run(() => ref.revive(k))]), ['닫기', null, 'link']])]] : []),
     ...(keys(room.seats).length ? [['태블릿 바꾸기', () => ask('몇 번의 자리를 비울까요?', '비운 번호로 다른 태블릿이 들어올 수 있어요. 역할은 그대로예요.', [...keys(room.seats).map((k) => [String(num(k)), () => run(() => ref.release(k))]), ['닫기', null, 'link']])]] : []),
     ...(game ? [['게임 끝내기', () => ask('게임을 지금 끝낼까요?', '모든 역할이 공개돼요.', [['아니요', null], ['끝내기', () => run(ref.stop), 'go']])]] : []),
     ['방 닫기', () => ask('방을 닫을까요?', '이 방의 자료가 모두 지워져요. 되돌릴 수 없어요.', [['아니요', null], ['방 닫기', () => run(ref.close), 'go']])],
     ['닫기', null, 'link']]);
 }
-const phone = () => ask('선생님 휴대폰 연결', '휴대폰으로 찍으면 숫자가 나와요. 그 숫자를 이 화면에서 허락해 주세요.', [['닫기', null]], `<div class="qr" style="width:260px;margin:0 auto 14px">${qrSVG(link('secret.html'))}</div>`);
+// 선생님 창: 같은 컴퓨터에 따로 여는 창. TV에 똑같이 비치는 상태(복제)면 먼저 알려 줌
+function teacher() {
+  const open = () => window.open(link('secret.html'), 'mafia-teacher' + (emu || ''), 'popup,width=1280,height=860')?.focus();
+  if (screen.isExtended) return open();
+  ask('TV에 역할이 보일 수 있어요', '지금은 컴퓨터 화면과 TV가 똑같이 나올 수 있어요. 키보드에서 <b>윈도우 키 + P</b>를 누르고 <b>확장</b>을 고르세요. 그다음 이 진행 화면을 TV 쪽으로 옮기고 다시 눌러 주세요.', [['닫기', null, 'go'], ['TV 없이 열기', open]]);
+}
+// 선생님 창과 주고받는 통로. 같은 컴퓨터의 같은 브라우저 안에서만 통하고 인터넷으로 나가지 않음
+const chan = new BroadcastChannel('mafia-teacher' + (emu || ''));
+let far = [], told = '';
+function tell(force) {
+  if (!room?.gm) return;
+  const go = $('#bar .go'), p = room.pub, s = { code, id: `${p.game}/${p.round}/${p.phase}`, label: go?.textContent, off: !!go?.disabled, act: go?.dataset.act, timed: !!$('#pause'), paused: !!p.paused };
+  if (force || told !== JSON.stringify(s)) { told = JSON.stringify(s); chan.postMessage(s); }
+}
+chan.onmessage = ({ data: m }) => {
+  if (!room || m.to !== code) return;
+  if (m.hello) return tell(true);
+  if (m.id !== `${room.pub.game}/${room.pub.round}/${room.pub.phase}`) return;
+  if (m.pick !== undefined) { const f = far[m.pick]; far = []; return f?.(); }
+  if ($(`#bar [data-act="${m.act}"]`)?.disabled !== false) return;
+  if (m.act === 'next') next((h, p, buttons) => { far = buttons.map((b) => b[1]); chan.postMessage({ code, ask: { h, p, buttons: buttons.map((b) => [b[0], b[2] || '']) } }); });
+  else if (['time', 'pause', 'again'].includes(m.act)) $(`#bar [data-act="${m.act}"]`).click();
+};
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled || b.closest('dialog')) return;
