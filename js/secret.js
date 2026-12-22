@@ -46,7 +46,7 @@ function draw() {
   const p = D.pub;
   if (!code) { box.innerHTML = `<form class="join"><h1>선생님 창</h1><p>방 번호를 써 주세요.</p><input id="code" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="방 번호 4자리"><button class="go">들어가기</button><p class="warn">${msg}</p></form>`; return; }
   if (!ok) { box.innerHTML = `<div class="join"><h1>선생님 창</h1><p>이 창은 방을 만든 컴퓨터에서만 볼 수 있어요. 진행 화면의 [더 보기]에서 [선생님 창 열기]를 눌러 주세요.</p></div>`; return; }
-  if (!p || p.phase === 'lobby') { box.innerHTML = '<div class="join"><h1>선생님 창</h1><p>준비됐어요. 게임을 시작하면 역할이 나와요.</p>${mirror()}</div>'; return; }
+  if (!p || p.phase === 'lobby') { box.innerHTML = `<div class="join"><h1>선생님 창</h1><p>준비됐어요. 게임을 시작하면 역할이 나와요.</p>${mirror()}</div>`; return; }
   if (hidden || !D.secret) { box.innerHTML = `<div class="join"><h1>선생님 창</h1><p>누르면 모든 학생의 역할이 보여요. 이 창이 TV가 아니라 <b>선생님 모니터</b>에 있는지 먼저 확인하세요.</p>${mirror()}<button class="go" data-act="show">명단 보기</button></div>`; return; }
   const now = p.phase === 'night' ? D.picks : p.phase === 'vote' ? D.votes : null;
   const ks = keys(D.secret); if (byRole) ks.sort((a, b) => ORDER.indexOf(D.secret[a].role) - ORDER.indexOf(D.secret[b].role) || num(a) - num(b));
