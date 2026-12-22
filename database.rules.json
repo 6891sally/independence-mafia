@@ -137,6 +137,34 @@
           },
           "gm": {
             ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)"
+          },
+          "chat": {
+            ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
+            "$r": {
+              ".read": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).exists() && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'lobby' && $r.beginsWith('g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + 'r')",
+              "$id": {
+                ".write": "(auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true) && !newData.exists()) || (auth != null && !data.exists() && newData.child('n').val() === root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() && root.child('mafia/rooms/' + $c).child('pub/phase').val() === 'talk' && $r === 'g' + root.child('mafia/rooms/' + $c).child('pub/game').val() + 'r' + root.child('mafia/rooms/' + $c).child('pub/round').val() && root.child('mafia/rooms/' + $c).child('pub/alive/' + root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val()).val() === true && root.child('mafia/rooms/' + $c).child('pub/deadline').val() > now && newData.parent().parent().parent().child('chatAt/' + root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val()).val() === now && (!root.child('mafia/rooms/' + $c).child('chatAt/' + root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val()).exists() || root.child('mafia/rooms/' + $c).child('chatAt/' + root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val()).val() < now - 1500))",
+                ".validate": "newData.hasChildren(['n', 't', 'at'])",
+                "n": {
+                  ".validate": "newData.isString()"
+                },
+                "at": {
+                  ".validate": "newData.val() === now"
+                },
+                "t": {
+                  ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60 && !newData.val().matches(/(씨발|시발놈|병신|개새끼|지랄|좆|ㅅㅂ|ㅂㅅ|ㅄ|fuck)/i)"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "chatAt": {
+            "$n": {
+              ".write": "auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n && root.child('mafia/rooms/' + $c).child('pub/phase').val() !== 'lobby'",
+              ".validate": "newData.val() === now"
+            }
           }
         }
       }

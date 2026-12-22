@@ -1,1 +1,1 @@
-{"name":"independence-mafia","private":true,"type":"module","scripts":{"test":"node --test tests/engine.test.js"}}
+{"name":"independence-mafia","private":true,"type":"module","scripts":{"test":"node --test tests/engine.test.js tests/filter.test.js"}}

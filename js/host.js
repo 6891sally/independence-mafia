@@ -2,9 +2,11 @@
 import { connect } from './net.js';
 import { num } from './engine.js';
 import { qrSVG } from './qr.js';
+import { backdrop, patriots, traitors } from './art.js';
 import { createRoom, makeReferee, cleanup, fullCounts, openNumbers, problem, DEFAULTS } from './referee.js';
-import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people } from './common.js';
+import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble } from './common.js';
 
+backdrop();
 const emu = new URLSearchParams(location.search).get('emu');
 const KEY = 'mafia-host' + (emu || '');
 let db, code = '', room = null, ref = null, off = null, offHost = null, busy = false, asked = '';
@@ -59,18 +61,18 @@ const picked = (what) => { const p = room.pub; return Object.keys(room[what]?.[`
 const boardView = () => { const ks = keys(room.pub.open); return `<div class="board" style="grid-template-columns:repeat(${Math.max(cols(ks.length), 10)},minmax(0,1fr))">${ks.map((k) => `<div class="${room.pub.alive?.[k] ? '' : 'out'}"><b>${num(k)}</b></div>`).join('')}</div>`; };
 const outs = () => { const l = room.pub.last || {}, ks = keys(l.out); return ks.length ? `<div class="outs">${ks.map((k) => `<div class="moon"><p class="big">${num(k)}</p><span>번</span></div>`).join('')}</div><h2>${list(ks)}이 탈락했어요</h2>` : `<div class="moon"><p class="big two">${l.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div><h2>${l.tie ? '표가 같아서 ' : ''}아무도 탈락하지 않았어요</h2>`; };
 function view() {
-  if (!code) return `<div class="moon"><p class="big two">독립운동가<br>마피아</p></div><h2>새 방을 만들어요</h2>`;
+  if (!code) return `<div class="versus">${patriots()}<div class="moon"><p class="big two">독립운동가<br>마피아</p></div>${traitors()}</div><h2>우리 사이에 숨은 친일파를 찾아라!</h2>`;
   if (!room?.gm) return '<h2>방을 불러오고 있어요</h2>';
   const p = room.pub, n = keys(p.alive).length;
   switch (p.phase) {
     case 'lobby': return lobby();
-    case 'role': return `<h2>태블릿에서 내 역할을 확인하세요</h2><p class="count">${keys(p.open).length}명 중 ${keys(room.ack).length}명이 확인했어요</p>${boardView()}`;
+    case 'role': return `<div class="versus">${patriots()}${traitors()}</div><h2>태블릿에서 내 역할을 확인하세요</h2><p class="count">${keys(p.open).length}명 중 ${keys(room.ack).length}명이 확인했어요</p>${boardView()}`;
     case 'night': return `<h2>밤이 되었어요. 말하지 말고 한 명을 고르세요</h2><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('picks')}명이 골랐어요</p>`;
     case 'morning': return `${outs()}${boardView()}`;
-    case 'talk': return `<h2>누가 친일파일까요? 이야기를 나눠요</h2><p class="time" id="time"></p>${boardView()}`;
+    case 'talk': return `<div class="talkview"><div><h2>누가<br>친일파일까요?</h2><p class="time" id="time"></p><p class="count">태블릿에 생각을 써 보세요</p></div><div id="log">${talkList(room.chat?.[`g${p.game}r${p.round}`]).slice(-30).map((m) => bubble(m)).join('') || '<p class="small">글을 쓰면 여기에 나와요.</p>'}</div></div>`;
     case 'vote': return `<h2>탈락할 사람에게 투표하세요</h2><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('votes')}명이 투표했어요</p>`;
     case 'result': return `${outs()}<p class="count">${p.last?.total}명 중 ${p.last?.voted}명이 투표했어요</p>${boardView()}`;
-    case 'end': return `<h2 style="color:var(--moon)">${TEAM[p.winner] ? TEAM[p.winner] + ' 승리!' : '게임이 끝났어요'}</h2>${people(p.reveal, p.alive)}`;
+    case 'end': return `<div style="--h:clamp(100px,19vh,210px)">${p.winner === 'jp' ? traitors() : patriots()}</div><h2 style="color:var(--moon)">${TEAM[p.winner] ? TEAM[p.winner] + ' 승리!' : '게임이 끝났어요'}</h2>${people(p.reveal, p.alive)}`;
   }
 }
 const NEXT = { lobby: '역할 나누고 시작하기', role: '다음: 밤', night: '다음: 아침', morning: '다음: 토의', talk: '다음: 투표', vote: '다음: 투표 결과', result: '다음: 밤' };
@@ -89,7 +91,7 @@ function draw() {
   const v = view(), b = bar(), all = head + v + b;
   if (all !== shown) {
     shown = all; const y = $('#main').scrollTop, f = document.activeElement?.dataset, sel = f?.step ? `[data-step="${f.step}"][data-d="${f.d}"]` : f?.act ? `[data-act="${f.act}"]` : '';
-    $('#host>header').innerHTML = head; $('#main').innerHTML = v; $('#bar').innerHTML = b; $('#main').scrollTop = y; if (sel) $(sel)?.focus();
+    $('#host>header').innerHTML = head; $('#main').innerHTML = v; $('#bar').innerHTML = b; $('#main').scrollTop = y; if (sel) $(sel)?.focus(); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight;
   }
   tick();
 }

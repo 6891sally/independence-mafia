@@ -1,14 +1,17 @@
 // 학생 화면. 자기 자리의 자료만 읽습니다.
 import { connect } from './net.js';
 import { ROLES } from './roles.js';
+import { isBad } from './filter.js';
+import { backdrop, patriots, flower } from './art.js';
 import { num } from './engine.js';
-import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people } from './common.js';
+import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble } from './common.js';
 
+backdrop();
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const tab = 't' + Math.random().toString(36).slice(2, 10);
 const q = new URLSearchParams(location.search);
 const KEY = 'mafia-room' + (q.get('emu') || '');
-let db, code = '', pub = null, seats = {}, me = null, secret = null, picks = {}, vote = null, predict = null;
+let db, code = '', pub = null, seats = {}, me = null, secret = null, picks = {}, vote = null, predict = null, chat = {}, sending = false;
 let seen = false, msg = '', busy = false;
 let offs = [], seatOffs = [], gameOffs = [], roundOffs = [], seatOf = null, gameOf = '', roundOf = '';
 const stop = (a) => { a.forEach((f) => f()); a.length = 0; };
@@ -54,9 +57,10 @@ function follow() {
 function round() {
   const r = gameOf && secret ? `g${pub.game}r${pub.round}` : '', on = !!pub.alive?.[me], id = r && `${r}${me}${on}`;
   if (roundOf === id) return;
-  stop(roundOffs); roundOf = id; picks = {}; vote = null;
+  stop(roundOffs); roundOf = id; picks = {}; vote = null; chat = {};
   if (!r) return;
   for (const k of [me, ...(on && secret.spy ? keys(secret.mates) : [])]) roundOffs.push(db.on(`${base()}/picks/${r}/${k}`, (v) => { picks[k] = v; draw(); }));
+  roundOffs.push(db.on(`${base()}/chat/${r}`, (v) => { chat = v || {}; drawChat(); }));
   roundOffs.push(db.on(`${base()}/votes/${r}/${me}`, (v) => { vote = v; draw(); }));
 }
 
@@ -83,26 +87,26 @@ const outText = () => {
 const guess = () => `<h2>어느 팀이 이길까요?</h2><div class="duo">${['kr', 'jp'].map((t) => `<button data-guess="${t}" aria-pressed="${predict === t}">${TEAM[t]}</button>`).join('')}</div><p class="small">${predict ? '골랐어요. 게임이 끝나기 전까지 바꿀 수 있어요.' : '한 팀을 골라 보세요.'}</p>`;
 
 function stage() {
-  if (!code) return `<form class="join" id="join"><h2>방 번호를 써 주세요</h2><input id="code" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="방 번호 4자리" placeholder="0000"><button class="go" ${busy ? 'disabled' : ''}>들어가기</button><p class="warn" role="status">${msg}</p></form>`;
+  if (!code) return `<form class="join" id="join">${patriots()}<h2>방 번호를 써 주세요</h2><input id="code" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="방 번호 4자리" placeholder="0000"><button class="go" ${busy ? 'disabled' : ''}>들어가기</button><p class="warn" role="status">${msg}</p></form>`;
   if (!pub) return '<h2>연결하고 있어요</h2>';
   if (!me) {
     const ks = keys(pub.open);
     const free = ks.some((k) => !seats[k]);
     return `<h2>${free ? '내 출석 번호를 누르세요' : '빈자리가 없어요. 선생님을 불러 주세요.'}</h2><div class="board" style="grid-template-columns:repeat(${cols(ks.length)},minmax(0,1fr))">${ks.map((k) => `<button data-seat="${k}" ${seats[k] || busy ? 'disabled' : ''}><b>${num(k)}</b>${seats[k] ? '<small>들어옴</small>' : ''}</button>`).join('')}</div><p class="warn" role="status">${msg}</p>`;
   }
-  if (pub.phase === 'lobby') return `<div class="moon"><p class="big">${num(me)}</p><span>번</span></div><h2>들어왔어요. 친구들을 기다려요</h2><button data-act="unseat">번호를 잘못 골랐어요</button><p class="warn" role="status">${msg}</p>`;
+  if (pub.phase === 'lobby') return `<div class="moon"><p class="big">${num(me)}</p><span>번</span></div><div class="sign">${flower()}<h2>들어왔어요. 친구들을 기다려요</h2>${flower()}</div><button data-act="unseat">번호를 잘못 골랐어요</button><p class="warn" role="status">${msg}</p>`;
   if (!secret) return '<h2>불러오고 있어요</h2>';
   if (pub.phase === 'end') {
     const mine = pub.reveal?.[me], w = pub.winner;
     const hit = !alive() && predict && TEAM[w] ? (predict === w ? '내 예측이 맞았어요!' : '내 예측이 빗나갔어요.') : '';
-    return `<h2>${TEAM[w] ? TEAM[w] + ' 승리!' : '게임이 끝났어요'}</h2>${hit ? `<p class="big" style="font-size:26px;color:var(--moon)">${hit}</p>` : ''}<p>나는 <b>${mine?.role || ''}</b>${mine?.who ? `, 내가 맡은 인물은 <b>${mine.who}</b>` : ''}. ${mine?.fact || ''}</p>${people(pub.reveal, pub.alive, me)}`;
+    return `<div class="sign">${w === 'jp' ? '' : flower()}<h2>${TEAM[w] ? TEAM[w] + ' 승리!' : '게임이 끝났어요'}</h2>${w === 'jp' ? '' : flower()}</div>${hit ? `<p class="big" style="font-size:26px;color:var(--moon)">${hit}</p>` : ''}<p>나는 <b>${mine?.role || ''}</b>${mine?.who ? `, 내가 맡은 인물은 <b>${mine.who}</b>` : ''}. ${mine?.fact || ''}</p>${people(pub.reveal, pub.alive, me)}`;
   }
   if (pub.phase === 'role') return seen
     ? '<div class="moon"><p class="big two">준비<br>끝</p></div><h2>친구들을 기다려요</h2><p class="small">내 역할은 게임이 끝날 때까지 비밀이에요.</p>'
     : `<div class="moon"><p class="big">${num(me)}</p><span>번의 역할</span></div><h2>나만 화면을 보세요</h2><button class="go" data-act="card">내 역할 보기</button>`;
   if (pub.phase === 'morning' || pub.phase === 'result') return `${outs()}<h2>${outText()}</h2>${alive() ? '' : guess()}`;
-  if (!alive()) return `<h2 class="small" style="font-size:22px">나는 탈락했어요. 조용히 지켜봐 주세요.</h2>${guess()}`;
-  if (pub.phase === 'talk') return `<h2>누가 친일파일까요? 이야기를 나눠요</h2>${board(null)}`;
+  if (pub.phase === 'talk' && alive()) return '<div id="log" aria-live="polite"></div><form id="say"><input id="text" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="하고 싶은 말" placeholder="누가 친일파일까요? 생각을 써 보세요"><button class="go">보내기</button></form><p class="warn" id="tip" role="status"></p>';
+  if (!alive()) return `<h2 class="small" style="font-size:22px">나는 탈락했어요. 조용히 지켜봐 주세요.</h2>${guess()}${pub.phase === 'talk' ? '<div id="log" aria-live="polite"></div>' : ''}`;
   const night = pub.phase === 'night', c = night ? picks[me] : vote;
   const tip = msg || (pub.paused ? '선생님이 잠시 멈췄어요.' : !open() ? '시간이 끝났어요. 선생님을 기다려요.' : c ? `${no(c)}을 골랐어요. 시간이 끝나기 전까지 바꿀 수 있어요.` : '번호를 누르면 골라져요.');
   return `<h2>${night ? '한 명을 고르세요' : '탈락할 사람에게 투표하세요'}</h2>${board(c)}<p class="warn" role="status">${tip}</p>`;
@@ -118,24 +122,45 @@ function memo() {
   }
   return `<p>${secret.spy ? `우리 편: ${list(keys(secret.mates))}` : '내가 밤에 고른 사람이 여기에 남아요.'}</p><p>${log || '아직 지난 기록이 없어요.'}</p>`;
 }
-let shown = '';
+// 토의 글. 글을 쓰는 동안 글쇠판이 닫히지 않게 글 목록만 새로 그림
+function drawChat() {
+  const box = $('#log'); if (!box || !pub) return;
+  const h = talkList(chat).map((m) => bubble(m, me)).join('') || '<p class="small">아직 글이 없어요. 먼저 써 보세요.</p>';
+  if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; box.scrollTop = box.scrollHeight; }
+  const t = $('#text'); if (!t) return;
+  const can = open(); $('#say button').disabled = !can || sending;
+  if (!can) $('#tip').textContent = pub.paused ? '선생님이 잠시 멈췄어요.' : '토의 시간이 끝났어요.';
+  else if (/멈췄|끝났/.test($('#tip').textContent)) $('#tip').textContent = '';
+}
+async function say() {
+  const t = $('#text'), text = t.value.replace(/\s+/g, ' ').trim(), tip = (s) => { if ($('#tip')) $('#tip').textContent = s; };
+  if (!text || sending || !open()) return;
+  if (isBad(text)) return tip('고운 말로 바꿔 주세요. 이 글은 보내지 않았어요.');
+  sending = true; drawChat();
+  const r = `g${pub.game}r${pub.round}`, id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try { await db.update(base(), { [`chat/${r}/${id}`]: { n: me, t: text, at: db.TS }, [`chatAt/${me}`]: db.TS }); if (t.value.replace(/\s+/g, ' ').trim() === text) t.value = ''; tip(''); }
+  catch { tip(open() ? '보내지 못했어요. 조금 뒤에 다시 눌러 주세요.' : '토의 시간이 끝났어요.'); }
+  setTimeout(() => { sending = false; drawChat(); }, 1600);
+}
+let shown = {};
+function put(sel, html) { if (shown[sel] === html) return false; shown[sel] = html; $(sel).innerHTML = html; return true; }
 function draw() {
   const inGame = code && pub && me && pub.phase !== 'lobby' && secret;
   const head = code && pub ? `<span class="chip">${me ? no(me) : '방 ' + code}</span><h1>${me ? title(pub) : '번호 고르기'}</h1><span class="clock" id="clock"></span>` : '';
   const foot = inGame && pub.phase !== 'end' ? `<div id="memo">${pub.phase === 'role' ? '<p>쪽지 칸이에요. 게임을 하면 여기에 기록이 남아요.</p>' : memo()}</div><button data-act="card">내 역할</button>` : '';
-  const off = pub?.hostOn === false && code ? '<p class="warn">선생님 화면을 기다리고 있어요.</p>' : '';
-  const s = stage() + off, all = head + s + foot;
-  if (all === shown) return tick();
-  const typed = $('#code')?.value; shown = all;
-  $('#play>header').innerHTML = head; $('#stage').innerHTML = s; $('#foot').innerHTML = foot;
-  if ($('#code') && typed) $('#code').value = typed;
-  tick();
+  const typed = $('#code')?.value;
+  document.body.classList.toggle('talk', !!inGame && pub.phase === 'talk');
+  $('#wait').hidden = !(code && pub?.hostOn === false);
+  // 바뀐 곳만 새로 그림. 시계는 머리글과 따로 움직임
+  put('#play>header', head); if (put('#stage', stage()) && $('#code') && typed) $('#code').value = typed; put('#foot', foot);
+  drawChat(); tick();
 }
 let wasOpen = null;
 function tick() {
   if (!pub) return;
   const c = $('#clock'); if (c) c.textContent = me ? clock(pub, db.now()) : '';
   const o = open(); if (wasOpen !== o) { wasOpen = o; msg = ''; draw(); }
+  
 }
 
 // 역할 카드: 10초 뒤 저절로 가려짐
@@ -144,7 +169,7 @@ function closeCard() { clearTimeout(hide); const d = $('#dlg'); if (d.open) d.cl
 function openCard() {
   if (!secret) return;
   const d = $('#dlg'); d.style.width = 'min(96vw,820px)';
-  d.innerHTML = `<div class="paper" style="padding:0;width:100%"><p class="tag">${no(me)}의 역할</p><p class="big">${secret.role}</p><p class="who">${secret.who || ''}</p><p class="fact">${secret.fact || ''}</p><p class="job">${ROLES[pub.ver][secret.role].job}</p><p class="pal">${secret.spy ? `우리 편: ${list(keys(secret.mates)) || '나 혼자예요'}` : '내 역할은 끝날 때까지 비밀이에요.'}</p><button class="go" data-act="hide">다 봤어요, 가리기</button></div>`;
+  d.innerHTML = `<div class="paper" style="padding:0;width:100%">${flower()}<p class="tag">${no(me)}의 역할</p><p class="big">${secret.role}</p><p class="who">${secret.who || ''}</p><p class="fact">${secret.fact || ''}</p><p class="job">${ROLES[pub.ver][secret.role].job}</p><p class="pal">${secret.spy ? `우리 편: ${list(keys(secret.mates)) || '나 혼자예요'}` : '내 역할은 끝날 때까지 비밀이에요.'}</p><button class="go" data-act="hide">다 봤어요, 가리기</button></div>`;
   d.showModal(); clearTimeout(hide); hide = setTimeout(doneCard, 15000);
 }
 function doneCard() {
@@ -167,7 +192,9 @@ async function sit(k) {
   catch { msg = `${no(k)}은 다른 친구가 먼저 들어왔어요. 내 번호가 맞으면 선생님을 불러 주세요.`; }
   busy = false; draw();
 }
-document.addEventListener('submit', (e) => { e.preventDefault(); enter($('#code').value.trim()); });
+// 글쇠판이 올라와 화면이 줄어도 가장 최근 글이 보이게 함
+addEventListener('resize', () => { const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; });
+document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'say') say(); else enter($('#code').value.trim()); });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const { k, seat, guess: g, act } = b.dataset;
@@ -178,7 +205,7 @@ document.addEventListener('click', (e) => {
   if (act === 'hide') doneCard();
   if (act === 'unseat') db.update(base(), { [`seats/${me}`]: null, [`uids/${db.uid}`]: null }).then(() => { msg = ''; draw(); }).catch(() => {});
 });
-addEventListener('contextmenu', (e) => { if (e.target.id !== 'code') e.preventDefault(); });
+addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 
 try {
   db = await connect(); offline(db); setInterval(tick, 200);

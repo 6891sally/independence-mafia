@@ -3,7 +3,7 @@ import { ROLES } from './roles.js';
 import { deal, resolveNight, resolveVote, winner, checkCounts, isSpy, key, mix, rnd } from './engine.js';
 
 const DAY = 86400000;
-export const DEFAULTS = { ver: 1, size: 20, absent: {}, counts: { 친일파: 5, 의사: 2, 독립군: 2 }, kill: 'auto', night: 40, talk: 60, vote: 40 };
+export const DEFAULTS = { ver: 1, size: 20, absent: {}, counts: { 친일파: 5, 의사: 2, 독립군: 2 }, kill: 'auto', night: 40, talk: 120, vote: 40 };
 const FRESH = { phase: 'lobby', round: 0, deadline: 0, left: 0, paused: false };
 
 // 게임에 참여하는 번호
@@ -63,7 +63,7 @@ export function makeReferee(db, code, room) {
       secret[k] = { role: p.role, who: p.who, fact: p.fact, spy, self: p.role === '의사' || p.role === '광혜원', mates: spy ? flags(spies.filter((x) => x !== k)) : null };
     }
     await up({ ...still('role'), 'pub/ver': s.ver, 'pub/game': g, 'pub/round': 1, 'pub/open': flags(nums), 'pub/alive': flags(nums), 'pub/last': null, 'pub/winner': null, 'pub/reveal': null,
-      secret: { ['g' + g]: secret }, picks: null, votes: null, predict: null, ack: null, cmd: null, 'gm/players': players, 'gm/log': null, 'gm/winner': null, 'gm/aim': null });
+      secret: { ['g' + g]: secret }, picks: null, votes: null, predict: null, chat: null, chatAt: null, ack: null, cmd: null, 'gm/players': players, 'gm/log': null, 'gm/winner': null, 'gm/aim': null });
   }
   function ending(w) {
     const players = room().gm.players, reveal = {};
@@ -129,7 +129,7 @@ export function makeReferee(db, code, room) {
     },
     stop: () => up(ending('none')),
     // 같은 방에서 다시 하기: 자리와 설정은 그대로
-    again: () => up({ ...still('lobby'), 'pub/round': 0, 'pub/alive': null, 'pub/last': null, 'pub/winner': null, 'pub/reveal': null, secret: null, picks: null, votes: null, predict: null, ack: null,
+    again: () => up({ ...still('lobby'), 'pub/round': 0, 'pub/alive': null, 'pub/last': null, 'pub/winner': null, 'pub/reveal': null, secret: null, picks: null, votes: null, predict: null, chat: null, chatAt: null, ack: null,
       'gm/players': null, 'gm/log': null, 'gm/winner': null, 'pub/open': openNumbers(set()) }),
     close: () => db.update('', { [base]: null, [`index/${code}`]: null }),
     // 대기실에서 설정 바꾸기. 결석이 된 번호의 자리는 비움

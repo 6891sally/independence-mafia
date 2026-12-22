@@ -25,7 +25,7 @@ async function person(name) {
 const t0 = Date.now();
 const host = await person('host');
 const st = await Promise.all(Array.from({ length: N }, (_, i) => person('s' + (i + 1))));
-const [phone, extra] = await Promise.all([person('phone'), person('extra')]);
+const [phone, extra, extraEye] = await Promise.all([person('phone'), person('extra'), person('eye')]);
 const code = await createRoom(host.db, DEFAULTS), base = `rooms/${code}`;
 let room = null; const watch = (d) => d.on(base, (v) => { room = v; });
 let stopWatch = watch(host.db);
@@ -137,7 +137,23 @@ while (rounds < 25) {
   }
   didOnce = true;
   await ref.next(); if (room.pub.phase === 'end') break;
-  await phaseIs('talk'); await ref.next(); await phaseIs('vote');
+  await phaseIs('talk');
+  if (rounds === 1) {
+    const s = alive()[0], u = alive()[1], dead = st.find((x) => !room.pub.alive[x.k]);
+    const say = (p, t, more = {}, id = 'm' + Math.random().toString(36).slice(2)) => p.db.update(base, { [`chat/${r}/${id}`]: { n: p.k, t, at: p.db.TS, ...more }, [`chatAt/${p.k}`]: p.db.TS });
+    check('토의 글을 보낼 수 있음', !(await denied(say(s, '7번이 친일파 같아요', {}, 'first'))));
+    check('다른 학생이 토의 글을 봄', (await u.db.get(`${base}/chat/${r}/first`))?.t === '7번이 친일파 같아요');
+    check('연달아 빠르게 보낼 수 없음', await denied(say(s, '도배')));
+    check('다른 번호인 척 쓸 수 없음', await denied(say(u, '안녕', { n: s.k })));
+    check('욕설은 보안 규칙도 막음', await denied(say(u, '이 병신아')));
+    check('60글자가 넘으면 막음', await denied(say(u, '가'.repeat(61))));
+    check('남의 글을 지울 수 없음', await denied(u.db.set(`${base}/chat/${r}/first`, null)));
+    if (dead) check('탈락한 학생은 쓸 수 없음', await denied(say(dead, '나는 의사였어요')));
+    check('방 밖 사람은 토의를 볼 수 없음', await denied(extraEye.db.get(`${base}/chat/${r}`)));
+    await phone.db.set(`${base}/chat/${r}/first`, null); check('선생님은 글을 지울 수 있음', await until(() => !room.chat?.[r]?.first, '글 지우기'));
+  }
+  await ref.next(); await phaseIs('vote');
+  if (rounds === 1) check('투표 시간에는 글을 쓸 수 없음', await denied(alive()[2].db.update(base, { [`chat/${r}/late`]: { n: alive()[2].k, t: '늦은 글', at: alive()[2].db.TS }, [`chatAt/${alive()[2].k}`]: alive()[2].db.TS })));
   const v = alive(), dead = st.find((s) => !room.pub.alive[s.k]);
   if (dead) check('·탈락한 학생은 투표할 수 없음', await denied(dead.db.set(`${base}/votes/${r}/${dead.k}`, v[0].k)));
   // 대한민국 팀이 조금 더 잘 맞히게 해서 판이 끝까지 가게 함

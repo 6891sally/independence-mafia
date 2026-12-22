@@ -60,7 +60,14 @@ const rules = { rules: {
       adminReq: { $u: { '.read': 'auth != null && auth.uid === $u', '.write': `auth != null && auth.uid === $u && ${R}.child('meta').exists()`,
         '.validate': 'newData.isNumber() && newData.val() >= 100 && newData.val() <= 999' } },
       cmd: { $id: { '.write': `${staff} && ${R}.child('meta').exists()`, '.validate': "newData.hasChildren(['type', 'n']) && newData.child('type').val() === 'revive'" } },
-      gm: { '.read': staff }
+      gm: { '.read': staff },
+      // 토의 글: 살아 있는 사람만, 토의 시간에만, 1.5초에 하나씩. 선생님은 지울 수만 있음
+      chat: { '.read': staff, $r: { '.read': `auth != null && ${R}.child('uids/' + auth.uid).exists() && ${playing} && $r.beginsWith(${game} + 'r')`, $id: {
+        '.write': `(${staff} && !newData.exists()) || (auth != null && !data.exists() && newData.child('n').val() === ${me} && ${phase} === 'talk' && ${nowKey} && ${alive(me)} && ${at("'pub/deadline'")} > now && newData.parent().parent().parent().child('chatAt/' + ${me}).val() === now && (!${R}.child('chatAt/' + ${me}).exists() || ${at("'chatAt/' + " + me)} < now - 1500))`,
+        '.validate': "newData.hasChildren(['n', 't', 'at'])",
+        n: { '.validate': 'newData.isString()' }, at: { '.validate': 'newData.val() === now' },
+        t: { '.validate': 'newData.isString() && newData.val().length > 0 && newData.val().length <= 60 && !newData.val().matches(/(씨발|시발놈|병신|개새끼|지랄|좆|ㅅㅂ|ㅂㅅ|ㅄ|fuck)/i)' }, $other: no } } },
+      chatAt: { $n: { '.write': `${mine} && ${playing}`, '.validate': 'newData.val() === now' } }
     } }
   }
 } };
