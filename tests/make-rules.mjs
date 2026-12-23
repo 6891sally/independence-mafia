@@ -11,7 +11,7 @@ const game = `'g' + ${at("'pub/game'")}`;
 const nowKey = `$r === ${game} + 'r' + ${at("'pub/round'")}`;
 const playing = `${phase} !== 'lobby'`;
 const alive = (x) => `${at(`'pub/alive/' + ${x}`)} === true`;
-const spy = (x) => `${R}.child('secret/' + ${game} + '/' + ${x} + '/spy').val() === true`;
+const mate = `${R}.child('secret/' + ${game} + '/' + ${me} + '/mates/' + $n).val() === true`; // 같은 역할끼리
 const day = 86400000;
 const no = { '.validate': false };
 
@@ -49,7 +49,7 @@ const rules = { rules: {
       ack: { '.read': staff, $n: { '.write': `${mine} && ${phase} === 'role'`, '.validate': 'newData.val() === true' } },
       secret: { '.read': staff, $g: { $n: { '.read': `${mine} && ${playing} && $g === ${game}` } } },
       picks: { '.read': staff, $r: { $n: {
-        '.read': `auth != null && ${playing} && $r.beginsWith(${game} + 'r') && (${me} === $n || (${spy('$n')} && ${spy(me)} && ${alive(me)}))`,
+        '.read': `auth != null && ${playing} && $r.beginsWith(${game} + 'r') && (${me} === $n || (${mate} && ${alive(me)}))`,
         ...choose('night', true) } } },
       votes: { '.read': staff, $r: { $n: { '.read': ownNow, ...choose('vote', false) } } },
       predict: { '.read': staff, $g: { $n: {

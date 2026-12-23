@@ -57,14 +57,15 @@ await Promise.all(st.map(async (s) => { s.secret = await s.db.get(`${base}/secre
 const role = (r) => st.filter((s) => s.secret.role === r);
 check('역할 인원 5·2·2·11', [5, 2, 2, 11].every((n, i) => role(['친일파', '의사', '독립군', '독립운동가'][i]).length === n));
 check('친일파는 우리 편 4명을 앎', role('친일파').every((s) => Object.keys(s.secret.mates).length === 4 && Object.keys(s.secret.mates).every((k) => st.find((x) => x.k === k).secret.role === '친일파')));
-check('친일파가 아니면 우리 편 정보가 없음', st.every((s) => s.secret.role === '친일파' || !s.secret.mates));
+check('의사와 독립군은 같은 역할끼리만 앎', ['의사', '독립군'].every((r) => role(r).length === 2 && role(r).every((s, i, a) => Object.keys(s.secret.mates).join() === a[1 - i].k)));
+check('독립운동가는 아는 사람이 없음', role('독립운동가').every((s) => !s.secret.mates));
 
 console.log('\n[훔쳐보기 막기]');
 const spy = role('친일파')[0], cit = role('독립운동가')[0], peeks = ['', '/secret', '/secret/g1', `/secret/g1/${spy.k}`, `/secret/g1/${spy.k}/role`, '/gm', '/gm/players', '/picks', '/votes', '/picks/g1r1', '/online', '/uids', '/admins', '/meta'];
 for (const p of peeks) check(`학생이 ${p || '방 전체'} 읽기 막힘`, await denied(cit.db.get(base + p)));
 check('방 밖 사람도 역할 읽기 막힘', await denied(outsider.db.get(`${base}/secret/g1/n1`)));
 check('전체 방 목록에서도 읽기 막힘', await denied(cit.db.get('rooms')));
-for (const [p, v] of [['pub/phase', 'end'], ['pub/alive/' + cit.k, true], [`secret/g1/${cit.k}/spy`, true], ['gm/winner', 'kr'], [`admins/${cit.db.uid}`, true], ['meta/host', cit.db.uid], ['cmd/x', { type: 'revive', n: cit.k }]])
+for (const [p, v] of [['pub/phase', 'end'], ['pub/alive/' + cit.k, true], [`secret/g1/${cit.k}/spy`, true], [`secret/g1/${cit.k}/mates`, { [spy.k]: true }], ['gm/winner', 'kr'], [`admins/${cit.db.uid}`, true], ['meta/host', cit.db.uid], ['cmd/x', { type: 'revive', n: cit.k }]])
   check(`학생이 ${p.split('/').slice(0, 2).join('/').replace(cit.db.uid, '나')} 고치기 막힘`, await denied(cit.db.set(`${base}/${p}`, v)));
 check('게임 중에 방을 지울 수 없음', await denied(cit.db.update('', { [base]: null })));
 check('공개된 칸에 역할이 없음', !JSON.stringify(await cit.db.get(base + '/pub')).match(/친일파|의사|독립군/));
@@ -105,6 +106,19 @@ while (rounds < 25) {
   await Promise.all(on.map((s) => s.db.set(`${base}/picks/${r}/${s.k}`, pick(s.secret.spy ? others(s).filter((x) => !x.secret.spy) : others(s)).k)));
   await until(() => Object.keys(room.picks?.[r] || {}).length === on.length, '밤 선택 모임');
   const chosen = room.picks[r];
+  if (rounds === 1) {
+    const see = (x, y) => x.db.get(`${base}/picks/${r}/${y.k}`);
+    for (const name of ['친일파', '의사', '독립군']) {
+      const [x, y] = role(name), other = st.filter((z) => z.secret.role !== name);
+      check(`${name}끼리 고른 번호가 보임`, (await see(x, y)) === chosen[y.k] && (await see(y, x)) === chosen[x.k]);
+      check(`다른 역할은 ${name}가 고른 번호를 못 봄`, (await Promise.all(other.map((z) => denied(see(z, x))))).every(Boolean));
+      const again = others(x).find((z) => z.k !== chosen[x.k] && z.secret.role !== name);
+      await x.db.set(`${base}/picks/${r}/${x.k}`, again.k);
+      check(`${name}가 번호를 바꾸면 바뀐 번호가 보임`, (await see(y, x)) === again.k);
+      await x.db.set(`${base}/picks/${r}/${x.k}`, chosen[x.k]);
+    }
+    const [c1, c2] = role('독립운동가'); check('독립운동가끼리는 고른 번호를 못 봄', await denied(see(c1, c2)));
+  }
   await ref.next(); await phaseIs('morning');
   const out = Object.keys(room.pub.last.out || {}), spies = on.filter((s) => s.secret.spy), safe = on.filter((s) => s.secret.role === '의사').map((s) => chosen[s.k]);
   check('·밤 탈락 인원과 대상', out.length <= (spies.length >= 4 ? 2 : 1) && out.every((k) => spies.some((s) => chosen[s.k] === k) && !safe.includes(k)), JSON.stringify(out));

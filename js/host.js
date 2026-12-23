@@ -60,7 +60,7 @@ function view() {
   switch (p.phase) {
     case 'lobby': return lobby();
     case 'role': return `<div class="versus">${patriots()}${traitors()}</div><h2>태블릿에서 내 역할을 확인하세요</h2><p class="count">${keys(p.open).length}명 중 ${keys(room.ack).length}명이 확인했어요</p>${boardView()}`;
-    case 'night': return `<h2>밤이 되었어요. 말하지 말고 한 명을 고르세요</h2><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('picks')}명이 골랐어요</p>`;
+    case 'night': return `<h2>밤이 되었어요. 말하지 말고 한 명을 고르세요</h2><p class="count">투표가 아니에요. 역할마다 고르는 뜻이 달라요</p><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('picks')}명이 골랐어요</p>`;
     case 'morning': return `${outs()}${boardView()}`;
     case 'talk': return `<div class="talkview"><div><h2>누가<br>친일파일까요?</h2><p class="time" id="time"></p><p class="count">태블릿에 생각을 써 보세요</p></div><div id="log">${talkList(room.chat?.[`g${p.game}r${p.round}`]).slice(-30).map((m) => bubble(m)).join('') || '<p class="small">글을 쓰면 여기에 나와요.</p>'}</div></div>`;
     case 'vote': return `<h2>탈락할 사람에게 투표하세요</h2><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('votes')}명이 투표했어요</p>`;

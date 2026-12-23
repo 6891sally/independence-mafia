@@ -57,10 +57,11 @@ export function makeReferee(db, code, room) {
     const s = set(), nums = Object.keys(openNumbers(s)), bad = problem(s);
     if (bad) throw new Error(bad);
     const players = deal(nums, fullCounts(s), ROLES[s.ver], s.ver), g = (pub().game || 0) + 1;
-    const spies = nums.filter((k) => players[k].role === '친일파'), secret = {};
+    // 같은 역할끼리 서로 알아보는 역할. mates에 적힌 사람이 고른 번호만 볼 수 있음 (보안 규칙)
+    const knows = ['친일파', '의사', '독립군'], secret = {};
     for (const k of nums) {
       const p = players[k], spy = p.role === '친일파';
-      secret[k] = { role: p.role, who: p.who, fact: p.fact, spy, self: p.role === '의사' || p.role === '광혜원', mates: spy ? flags(spies.filter((x) => x !== k)) : null };
+      secret[k] = { role: p.role, who: p.who, fact: p.fact, spy, self: p.role === '의사' || p.role === '광혜원', mates: knows.includes(p.role) ? flags(nums.filter((x) => x !== k && players[x].role === p.role)) : null };
     }
     await up({ ...still('role'), 'pub/ver': s.ver, 'pub/game': g, 'pub/round': 1, 'pub/open': flags(nums), 'pub/alive': flags(nums), 'pub/last': null, 'pub/winner': null, 'pub/reveal': null,
       secret: { ['g' + g]: secret }, picks: null, votes: null, predict: null, chat: null, chatAt: null, ack: null, cmd: null, 'gm/players': players, 'gm/log': null, 'gm/winner': null, 'gm/aim': null });

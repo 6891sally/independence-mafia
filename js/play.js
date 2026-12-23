@@ -55,11 +55,11 @@ function follow() {
   round();
 }
 function round() {
-  const r = gameOf && secret ? `g${pub.game}r${pub.round}` : '', on = !!pub.alive?.[me], id = r && `${r}${me}${on}`;
+  const r = gameOf && secret ? `g${pub.game}r${pub.round}` : '', on = !!pub.alive?.[me], id = r && `${r}${me}${on}${keys(secret.mates)}`;
   if (roundOf === id) return;
   stop(roundOffs); roundOf = id; picks = {}; vote = null; chat = {};
   if (!r) return;
-  for (const k of [me, ...(on && secret.spy ? keys(secret.mates) : [])]) roundOffs.push(db.on(`${base()}/picks/${r}/${k}`, (v) => { picks[k] = v; draw(); }));
+  for (const k of [me, ...(on ? keys(secret.mates) : [])]) roundOffs.push(db.on(`${base()}/picks/${r}/${k}`, (v) => { picks[k] = v; draw(); }));
   roundOffs.push(db.on(`${base()}/chat/${r}`, (v) => { chat = v || {}; drawChat(); }));
   roundOffs.push(db.on(`${base()}/votes/${r}/${me}`, (v) => { vote = v; draw(); }));
 }
@@ -111,16 +111,19 @@ function stage() {
   const tip = msg || (pub.paused ? '선생님이 잠시 멈췄어요.' : !open() ? '시간이 끝났어요. 선생님을 기다려요.' : c ? `${no(c)}을 골랐어요. 시간이 끝나기 전까지 바꿀 수 있어요.` : '번호를 누르면 골라져요.');
   return `<h2>${night ? '한 명을 고르세요' : '탈락할 사람에게 투표하세요'}</h2>${board(c)}<p class="warn" role="status">${tip}</p>`;
 }
+const PAIR = ['의사', '독립군'];
+const pals = () => (secret.spy ? '우리 편' : `같은 ${secret.role}`);
+const palLine = (none) => (secret.spy || PAIR.includes(secret.role) ? `${pals()}: ${list(keys(secret.mates)) || '나 혼자예요'}` : none);
 // 쪽지: 모든 역할이 같은 자리, 같은 크기, 같은 색
 function memo() {
   const old = Object.entries(secret.log || {}).sort((a, b) => num(a[0]) - num(b[0]));
   const log = old.map(([r, l]) => `${num(r)}일째 밤 ${l.t === 'x' ? '안 고름' : no(l.t) + (l.spy === undefined ? '' : l.spy ? ' 친일파예요' : ' 친일파가 아니에요')}`).join(', ');
   if (pub.phase === 'night' && alive()) {
-    const a = secret.spy ? `우리 편이 고른 사람: ${keys(secret.mates).filter((k) => pub.alive[k]).map((k) => `${no(k)} → ${picks[k] ? no(picks[k]) : '아직'}`).join(', ') || '우리 편은 나 혼자예요'}`
-      : { 의사: '오늘 밤 지켜 줄 사람을 골라요. 나를 골라도 돼요.', 독립군: '친일파인지 확인할 사람을 골라요. 결과는 아침에 여기 나와요.' }[secret.role] || '가장 의심되는 사람을 골라요. 게임 결과에는 영향이 없어요.';
+    const now = keys(secret.mates).filter((k) => pub.alive[k]).map((k) => `${no(k)} → ${picks[k] ? no(picks[k]) : '아직'}`).join(', ');
+    const a = (now ? `${pals()}${secret.role === '의사' ? '가' : '이'} 고른 번호: ${now}. ` : secret.spy ? '우리 편은 나 혼자예요. ' : '') + (secret.spy ? '' : { 의사: '오늘 밤 지켜 줄 사람을 골라요. 나를 골라도 돼요.', 독립군: '친일파인지 확인할 사람을 골라요. 결과는 아침에 여기 나와요.' }[secret.role] || '가장 의심되는 사람을 골라요. 게임 결과에는 영향이 없어요.');
     return `<p>${a}</p><p>${log || '아직 지난 기록이 없어요.'}</p>`;
   }
-  return `<p>${secret.spy ? `우리 편: ${list(keys(secret.mates))}` : '내가 밤에 고른 사람이 여기에 남아요.'}</p><p>${log || '아직 지난 기록이 없어요.'}</p>`;
+  return `<p>${palLine('내가 밤에 고른 사람이 여기에 남아요.')}</p><p>${log || '아직 지난 기록이 없어요.'}</p>`;
 }
 // 토의 글. 글을 쓰는 동안 글쇠판이 닫히지 않게 글 목록만 새로 그림
 function drawChat() {
@@ -169,7 +172,7 @@ function closeCard() { clearTimeout(hide); const d = $('#dlg'); if (d.open) d.cl
 function openCard() {
   if (!secret) return;
   const d = $('#dlg'); d.style.width = 'min(96vw,820px)';
-  d.innerHTML = `<div class="paper" style="padding:0;width:100%">${flower()}<p class="tag">${no(me)}의 역할</p><p class="big">${secret.role}</p><p class="who">${secret.who || ''}</p><p class="fact">${secret.fact || ''}</p><p class="job">${ROLES[pub.ver][secret.role].job}</p><p class="pal">${secret.spy ? `우리 편: ${list(keys(secret.mates)) || '나 혼자예요'}` : '내 역할은 끝날 때까지 비밀이에요.'}</p><button class="go" data-act="hide">다 봤어요, 가리기</button></div>`;
+  d.innerHTML = `<div class="paper" style="padding:0;width:100%">${flower()}<p class="tag">${no(me)}의 역할</p><p class="big">${secret.role}</p><p class="who">${secret.who || ''}</p><p class="fact">${secret.fact || ''}</p><p class="job">${ROLES[pub.ver][secret.role].job}</p><p class="pal">${palLine('내 역할은 끝날 때까지 비밀이에요.')}</p><button class="go" data-act="hide">다 봤어요, 가리기</button></div>`;
   d.showModal(); clearTimeout(hide); hide = setTimeout(doneCard, 15000);
 }
 function doneCard() {
@@ -181,7 +184,7 @@ $('#dlg').addEventListener('cancel', (e) => { e.preventDefault(); doneCard(); })
 async function choose(k) {
   const night = pub.phase === 'night';
   if (k === me && !(night && secret.self)) { msg = '나는 고를 수 없어요.'; return draw(); }
-  if (night && secret.mates?.[k]) { msg = '이 사람은 고를 수 없어요.'; return draw(); }
+  if (night && !secret.self && secret.mates?.[k]) { msg = '이 사람은 고를 수 없어요.'; return draw(); }
   msg = '';
   try { await db.set(`${base()}/${night ? 'picks' : 'votes'}/g${pub.game}r${pub.round}/${me}`, k); }
   catch { msg = '시간이 끝나서 고를 수 없어요.'; draw(); }
