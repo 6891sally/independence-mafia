@@ -1,13 +1,14 @@
 // 여러 화면이 함께 쓰는 작은 도구들
 import { num, byNum } from './engine.js';
 import { isBad } from './filter.js';
+import { NAMES, no } from './names.js';
+export { no };
 export const $ = (s) => document.querySelector(s);
 export const keys = (o) => Object.keys(o || {}).sort(byNum);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // 토의 글을 시간 순서로. 막을 말이 들어 있으면 가려서 보여 줌
 export const talkList = (chat) => Object.entries(chat || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.at - b.at);
 export const bubble = (m, me) => `<p class="say${m.n === me ? ' me' : ''}"><b>${no(m.n)}</b><span>${isBad(m.t) ? '(가려진 글이에요)' : esc(m.t)}</span></p>`;
-export const no = (k) => num(k) + '번';
 export const list = (ks) => ks.map(no).join(', ');
 export const DAYS = ['첫째', '둘째', '셋째', '넷째', '다섯째', '여섯째', '일곱째', '여덟째', '아홉째', '열째'];
 export const day = (r) => (DAYS[r - 1] ? DAYS[r - 1] + ' 날' : r + '일째');
@@ -29,4 +30,4 @@ export function failed(sel, e) {
 }
 export const offline = (db) => { let t; db.onConnection((ok) => { clearTimeout(t); if (ok) $('#net').hidden = true; else t = setTimeout(() => { $('#net').hidden = false; }, 2500); }); };
 // 역할 공개 명단 (게임이 끝난 뒤에만 씀)
-export const people = (reveal, alive, me) => `<div class="people">${keys(reveal).map((k) => { const p = reveal[k]; return `<div class="${isJp(p.role) ? 'jp' : 'kr'}${k === me ? ' me' : ''}"><span class="n">${num(k)}</span><p><b>${p.role}</b> ${p.who || ''}<small>${p.fact || ''}${alive?.[k] ? '' : ' (탈락)'}</small></p></div>`; }).join('')}</div>`;
+export const people = (reveal, alive, me) => `<div class="people">${keys(reveal).map((k) => { const p = reveal[k]; return `<div class="${isJp(p.role) ? 'jp' : 'kr'}${k === me ? ' me' : ''}"><span class="n">${num(k)}</span><p>${NAMES[k] ? `<em>${NAMES[k]}</em> ` : ''}<b>${p.role}</b> ${p.who || ''}<small>${p.fact || ''}${alive?.[k] ? '' : ' (탈락)'}</small></p></div>`; }).join('')}</div>`;

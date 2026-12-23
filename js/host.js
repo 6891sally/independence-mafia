@@ -2,6 +2,7 @@
 import { connect } from './net.js';
 import { num } from './engine.js';
 import { qrSVG } from './qr.js';
+import { NAMES, setNames, saved, jo } from './names.js';
 import { backdrop, patriots, traitors } from './art.js';
 import { createRoom, makeReferee, cleanup, fullCounts, openNumbers, problem, DEFAULTS } from './referee.js';
 import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble } from './common.js';
@@ -17,7 +18,7 @@ function openRoom(c) {
   code = c; store.set(c); ref = makeReferee(db, c, () => room);
   off = db.on(`rooms/${c}`, (v) => {
     if (!v) { off?.(); offHost?.(); off = null; code = ''; room = null; store.set(''); return draw(); }
-    room = v; draw();
+    room = v; setNames(v.names); draw();
     // 선생님 창에서 보낸 부탁(탈락 되돌리기)을 처리
     for (const [id, m] of Object.entries(v.cmd || {})) { db.update(`rooms/${c}/cmd`, { [id]: null }); if (m.type === 'revive') run(() => ref.revive(m.n)); }
   });
@@ -44,15 +45,15 @@ function lobby() {
   const inN = keys(room.seats).length, total = keys(open).length;
   return `<div class="lobby"><div class="left"><p class="count">방 번호</p><p class="big">${code}</p><div class="qr">${qrSVG(link('play.html'))}</div><p class="small">${link('play.html').replace(/^https?:\/\//, '').replace(/\?.*/, '')}</p></div>
   <div class="right"><h2>${total}명 중 ${inN}명이 들어왔어요</h2>
-  <div class="board" style="grid-template-columns:repeat(10,minmax(0,1fr))">${all.map((k) => `<button data-num="${k}" class="${!open[k] ? 'out' : room.seats?.[k] ? 'on' : ''}"><b>${num(k)}</b><small>${!open[k] ? '결석' : room.seats?.[k] ? (room.online?.[k] ? '들어옴' : '끊김') : '기다림'}</small></button>`).join('')}</div>
+  <div class="board" style="grid-template-columns:repeat(10,minmax(0,1fr))">${all.map((k) => `<button data-num="${k}" class="${!open[k] ? 'out' : room.seats?.[k] ? 'on' : ''}"><b>${num(k)}</b><small>${NAMES[k] ? NAMES[k] + ' ' : ''}${!open[k] ? '결석' : room.seats?.[k] ? (room.online?.[k] ? '들어옴' : '끊김') : '기다림'}</small></button>`).join('')}</div>
   <div class="set">${step('size', '우리 반 끝 번호', s.size, 4, 30)}${['친일파', '의사', '독립군'].map((r) => step('c-' + r, r, c[r], r === '친일파' ? 1 : 0, r === '친일파' ? 15 : 5)).join('')}<div><b>독립운동가</b><output style="font:400 28px Jua">${c.독립운동가}</output></div>
   ${step('night', '밤 시간(초)', s.night, 10, 180)}${step('talk', '토의 시간(초)', s.talk, 10, 600)}${step('vote', '투표 시간(초)', s.vote, 10, 180)}
   <div style="grid-column:span 2"><b>친일파가 고르는 사람</b><span class="pickone">${[['auto', '자동'], [1, '항상 1명'], [2, '항상 2명']].map(([v, t]) => `<button data-kill="${v}" aria-pressed="${s.kill === v}">${t}</button>`).join('')}</span></div></div>
   <p class="warn" role="status">${problem(s) || '결석한 번호를 누르면 뺄 수 있어요.'}</p></div></div>`;
 }
 const picked = (what) => { const p = room.pub; return Object.keys(room[what]?.[`g${p.game}r${p.round}`] || {}).filter((k) => p.alive?.[k]).length; };
-const boardView = () => { const ks = keys(room.pub.open); return `<div class="board" style="grid-template-columns:repeat(${Math.max(cols(ks.length), 10)},minmax(0,1fr))">${ks.map((k) => `<div class="${room.pub.alive?.[k] ? '' : 'out'}"><b>${num(k)}</b></div>`).join('')}</div>`; };
-const outs = () => { const l = room.pub.last || {}, ks = keys(l.out); return ks.length ? `<div class="outs">${ks.map((k) => `<div class="moon"><p class="big">${num(k)}</p><span>번</span></div>`).join('')}</div><h2>${list(ks)}이 탈락했어요</h2>` : `<div class="moon"><p class="big two">${l.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div><h2>${l.tie ? '표가 같아서 ' : ''}아무도 탈락하지 않았어요</h2>`; };
+const boardView = () => { const ks = keys(room.pub.open); return `<div class="board" style="grid-template-columns:repeat(${Math.max(cols(ks.length), 10)},minmax(0,1fr))">${ks.map((k) => `<div class="${room.pub.alive?.[k] ? '' : 'out'}"><b>${num(k)}</b>${NAMES[k] ? `<small>${NAMES[k]}</small>` : ''}</div>`).join('')}</div>`; };
+const outs = () => { const l = room.pub.last || {}, ks = keys(l.out); return ks.length ? `<div class="outs">${ks.map((k) => `<div class="moon"><p class="big">${num(k)}</p><span>번</span></div>`).join('')}</div><h2>${jo(list(ks), '이')} 탈락했어요</h2>` : `<div class="moon"><p class="big two">${l.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div><h2>${l.tie ? '표가 같아서 ' : ''}아무도 탈락하지 않았어요</h2>`; };
 function view() {
   if (!code) return `<div class="versus">${patriots()}<div class="moon"><p class="big two">독립운동가<br>마피아</p></div>${traitors()}</div><h2>우리 사이에 숨은 친일파를 찾아라!</h2>`;
   if (!room?.gm) return '<h2>방을 불러오고 있어요</h2>';
@@ -101,7 +102,7 @@ function next(say = ask) {
     const s = { ...DEFAULTS, ...room.gm.set }, miss = keys(openNumbers(s)).filter((k) => !room.seats?.[k]);
     if (!miss.length) return run(() => ref.next());
     const t = { ...s, absent: { ...s.absent, ...Object.fromEntries(miss.map((k) => [k, true])) } }, bad = problem(t);
-    return say(`${list(miss)}이 아직 안 들어왔어요`, bad ? `이 번호를 빼면 시작할 수 없어요. ${bad}` : '결석으로 빼고 시작할까요?', [['더 기다리기', null], ...(bad ? [] : [['빼고 시작하기', () => run(async () => { await ref.setup({ absent: t.absent }); await ref.next(); }), 'go']])]);
+    return say(`${jo(list(miss), '이')} 아직 안 들어왔어요`, bad ? `이 번호를 빼면 시작할 수 없어요. ${bad}` : '결석으로 빼고 시작할까요?', [['더 기다리기', null], ...(bad ? [] : [['빼고 시작하기', () => run(async () => { await ref.setup({ absent: t.absent }); await ref.next(); }), 'go']])]);
   }
   const what = { night: 'picks', vote: 'votes' }[p.phase], n = keys(p.alive).length;
   const left = p.phase === 'role' ? keys(p.open).length - keys(room.ack).length : what ? n - picked(what) : 0;
@@ -114,7 +115,7 @@ function menu() {
   ask('더 보기', '', [
     ['선생님 창 열기', teacher],
     ...(out.length ? [['탈락 되돌리기', () => ask('누구를 되돌릴까요?', '누르면 다시 게임에 참여해요.', [...out.map((k) => [no(k), () => run(() => ref.revive(k))]), ['닫기', null, 'link']])]] : []),
-    ...(keys(room.seats).length ? [['태블릿 바꾸기', () => ask('몇 번의 자리를 비울까요?', '비운 번호로 다른 태블릿이 들어올 수 있어요. 역할은 그대로예요.', [...keys(room.seats).map((k) => [String(num(k)), () => run(() => ref.release(k))]), ['닫기', null, 'link']])]] : []),
+    ...(keys(room.seats).length ? [['태블릿 바꾸기', () => ask('몇 번의 자리를 비울까요?', '비운 번호로 다른 태블릿이 들어올 수 있어요. 역할은 그대로예요.', [...keys(room.seats).map((k) => [no(k), () => run(() => ref.release(k))]), ['닫기', null, 'link']])]] : []),
     ...(game ? [['게임 끝내기', () => ask('게임을 지금 끝낼까요?', '모든 역할이 공개돼요.', [['아니요', null], ['끝내기', () => run(ref.stop), 'go']])]] : []),
     ['방 닫기', () => ask('방을 닫을까요?', '이 방의 자료가 모두 지워져요. 되돌릴 수 없어요.', [['아니요', null], ['방 닫기', () => run(ref.close), 'go']])],
     ['닫기', null, 'link']]);
@@ -146,7 +147,7 @@ chan.onmessage = ({ data: m }) => {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled || b.closest('dialog')) return;
   const { act, step: id, d, kill, num: k } = b.dataset, s = room?.gm && { ...DEFAULTS, ...room.gm.set };
-  if (act === 'create') run(async () => openRoom(await createRoom(db)));
+  if (act === 'create') run(async () => { const c = await createRoom(db), n = saved(); if (keys(n).length) await db.set(`rooms/${c}/names`, n).catch(() => {}); openRoom(c); });
   if (act === 'next') next();
   if (act === 'time') run(ref.addTime);
   if (act === 'pause') run(ref.pause);
@@ -158,7 +159,7 @@ document.addEventListener('click', (e) => {
     const absent = { ...s.absent }, was = absent[k];
     const flip = () => { if (was) delete absent[k]; else absent[k] = true; run(() => ref.setup({ absent })); };
     if (!room.seats?.[k]) return flip();
-    ask(`${no(k)}은 이미 들어왔어요`, '', [['자리 비우기', () => run(() => ref.release(k))], ['결석으로 빼기', flip], ['닫기', null, 'link']]);
+    ask(`${jo(no(k), '은')} 이미 들어왔어요`, '', [['자리 비우기', () => run(() => ref.release(k))], ['결석으로 빼기', flip], ['닫기', null, 'link']]);
   }
 });
 

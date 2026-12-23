@@ -2,6 +2,7 @@
 import { connect } from './net.js';
 import { ROLES } from './roles.js';
 import { isBad } from './filter.js';
+import { NAMES, setNames, jo } from './names.js';
 import { backdrop, patriots, flower } from './art.js';
 import { num } from './engine.js';
 import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble } from './common.js';
@@ -41,6 +42,7 @@ function follow() {
   if (!pub) return;
   if (seatOf !== me) {
     stop(seatOffs); seatOf = me;
+    if (me) seatOffs.push(db.on(`${base()}/names`, (v) => { setNames(v); draw(); })); else setNames(null);
     if (me) seatOffs.push(db.presence(`${base()}/online/${me}/${tab}`, true, null));
   }
   const g = me && pub.phase !== 'lobby' ? `g${pub.game}/${me}` : '';
@@ -71,17 +73,17 @@ function board(chosen) {
   const ks = keys(pub.open), can = open();
   return `<div class="board" style="grid-template-columns:repeat(${cols(ks.length)},minmax(0,1fr))">${ks.map((k) => {
     const on = pub.alive?.[k];
-    return `<button data-k="${k}" class="${on ? '' : 'out'}${chosen === k ? ' on' : ''}" aria-pressed="${chosen === k}" ${on && can ? '' : 'disabled'}><b>${num(k)}</b>${k === me ? '<small>나</small>' : on ? '' : '<small>탈락</small>'}</button>`;
+    return `<button data-k="${k}" class="${on ? '' : 'out'}${chosen === k ? ' on' : ''}" aria-pressed="${chosen === k}" ${on && can ? '' : 'disabled'}><b>${num(k)}</b><small>${[NAMES[k], k === me ? (NAMES[k] ? '(나)' : '나') : '', on ? '' : '탈락'].filter(Boolean).join(' ')}</small></button>`;
   }).join('')}</div>`;
 }
 const outs = () => {
   const ks = keys(pub.last?.out);
-  return `<div class="moon"><p class="big ${ks.length > 1 || !ks.length ? 'two' : ''}">${ks.length ? ks.map(no).join('<br>') : pub.last?.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div>`;
+  return `<div class="moon"><p class="big ${ks.length > 1 || !ks.length ? 'two' : ''}">${ks.length ? ks.map((k) => num(k) + '번').join('<br>') : pub.last?.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div>`;
 };
 const outText = () => {
   const ks = keys(pub.last?.out);
   if (pub.last?.out?.[me]) return '내가 탈락했어요';
-  if (ks.length) return `${list(ks)}이 탈락했어요`;
+  if (ks.length) return `${jo(list(ks), '이')} 탈락했어요`;
   return pub.last?.type === 'vote' ? (pub.last.tie ? '표가 같아서 아무도 탈락하지 않았어요' : '아무도 탈락하지 않았어요') : '아무도 탈락하지 않았어요';
 };
 const guess = () => `<h2>어느 팀이 이길까요?</h2><div class="duo">${['kr', 'jp'].map((t) => `<button data-guess="${t}" aria-pressed="${predict === t}">${TEAM[t]}</button>`).join('')}</div><p class="small">${predict ? '골랐어요. 게임이 끝나기 전까지 바꿀 수 있어요.' : '한 팀을 골라 보세요.'}</p>`;
@@ -94,7 +96,7 @@ function stage() {
     const free = ks.some((k) => !seats[k]);
     return `<h2>${free ? '내 출석 번호를 누르세요' : '빈자리가 없어요. 선생님을 불러 주세요.'}</h2><div class="board" style="grid-template-columns:repeat(${cols(ks.length)},minmax(0,1fr))">${ks.map((k) => `<button data-seat="${k}" ${seats[k] || busy ? 'disabled' : ''}><b>${num(k)}</b>${seats[k] ? '<small>들어옴</small>' : ''}</button>`).join('')}</div><p class="warn" role="status">${msg}</p>`;
   }
-  if (pub.phase === 'lobby') return `<div class="moon"><p class="big">${num(me)}</p><span>번</span></div><div class="sign">${flower()}<h2>들어왔어요. 친구들을 기다려요</h2>${flower()}</div><button data-act="unseat">번호를 잘못 골랐어요</button><p class="warn" role="status">${msg}</p>`;
+  if (pub.phase === 'lobby') return `<div class="moon"><p class="big">${num(me)}</p><span>번</span></div><div class="sign">${flower()}<h2>${NAMES[me] ? NAMES[me] + ', ' : ''}들어왔어요. 친구들을 기다려요</h2>${flower()}</div><button data-act="unseat">번호를 잘못 골랐어요</button><p class="warn" role="status">${msg}</p>`;
   if (!secret) return '<h2>불러오고 있어요</h2>';
   if (pub.phase === 'end') {
     const mine = pub.reveal?.[me], w = pub.winner;
@@ -108,7 +110,7 @@ function stage() {
   if (pub.phase === 'talk' && alive()) return '<div id="log" aria-live="polite"></div><form id="say"><input id="text" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="하고 싶은 말" placeholder="누가 친일파일까요? 생각을 써 보세요"><button class="go">보내기</button></form><p class="warn" id="tip" role="status"></p>';
   if (!alive()) return `<h2 class="small" style="font-size:22px">나는 탈락했어요. 조용히 지켜봐 주세요.</h2>${guess()}${pub.phase === 'talk' ? '<div id="log" aria-live="polite"></div>' : ''}`;
   const night = pub.phase === 'night', c = night ? picks[me] : vote;
-  const tip = msg || (pub.paused ? '선생님이 잠시 멈췄어요.' : !open() ? '시간이 끝났어요. 선생님을 기다려요.' : c ? `${no(c)}을 골랐어요. 시간이 끝나기 전까지 바꿀 수 있어요.` : '번호를 누르면 골라져요.');
+  const tip = msg || (pub.paused ? '선생님이 잠시 멈췄어요.' : !open() ? '시간이 끝났어요. 선생님을 기다려요.' : c ? `${jo(no(c), '을')} 골랐어요. 시간이 끝나기 전까지 바꿀 수 있어요.` : '번호를 누르면 골라져요.');
   return `<h2>${night ? '한 명을 고르세요' : '탈락할 사람에게 투표하세요'}</h2>${board(c)}<p class="warn" role="status">${tip}</p>`;
 }
 const PAIR = ['의사', '독립군'];
@@ -192,7 +194,7 @@ async function choose(k) {
 async function sit(k) {
   busy = true; msg = ''; draw();
   try { await db.update(base(), { [`seats/${k}`]: db.uid, [`uids/${db.uid}`]: k }); }
-  catch { msg = `${no(k)}은 다른 친구가 먼저 들어왔어요. 내 번호가 맞으면 선생님을 불러 주세요.`; }
+  catch { msg = `${jo(no(k), '은')} 다른 친구가 먼저 들어왔어요. 내 번호가 맞으면 선생님을 불러 주세요.`; }
   busy = false; draw();
 }
 // 글쇠판이 올라와 화면이 줄어도 가장 최근 글이 보이게 함

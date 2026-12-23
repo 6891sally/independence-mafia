@@ -61,6 +61,8 @@ const rules = { rules: {
         '.validate': 'newData.isNumber() && newData.val() >= 100 && newData.val() <= 999' } },
       cmd: { $id: { '.write': `${staff} && ${R}.child('meta').exists()`, '.validate': "newData.hasChildren(['type', 'n']) && newData.child('type').val() === 'revive'" } },
       gm: { '.read': staff },
+      // 학생 이름: 방에 자리를 잡은 태블릿과 선생님만 읽음
+      names: { '.read': `(${staff}) || (auth != null && ${R}.child('uids/' + auth.uid).exists())`, $n: { '.validate': 'newData.isString() && newData.val().length <= 8' } },
       // 토의 글: 살아 있는 사람만, 토의 시간에만, 1.5초에 하나씩. 선생님은 지울 수만 있음
       chat: { '.read': staff, $r: { '.read': `auth != null && ${R}.child('uids/' + auth.uid).exists() && ${playing} && $r.beginsWith(${game} + 'r')`, $id: {
         '.write': `(${staff} && !newData.exists()) || (auth != null && !data.exists() && newData.child('n').val() === ${me} && ${phase} === 'talk' && ${nowKey} && ${alive(me)} && ${at("'pub/deadline'")} > now && newData.parent().parent().parent().child('chatAt/' + ${me}).val() === now && (!${R}.child('chatAt/' + ${me}).exists() || ${at("'chatAt/' + " + me)} < now - 1500))`,

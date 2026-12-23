@@ -138,6 +138,12 @@
           "gm": {
             ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)"
           },
+          "names": {
+            ".read": "(auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)) || (auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).exists())",
+            "$n": {
+              ".validate": "newData.isString() && newData.val().length <= 8"
+            }
+          },
           "chat": {
             ".read": "auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)",
             "$r": {

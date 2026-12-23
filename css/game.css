@@ -170,3 +170,10 @@ dialog .paper{border:0}
 #secret .cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(300px,2fr);gap:20px;align-items:start}
 #secret .side{display:grid;gap:10px}
 @media(max-width:900px){#secret .cols{grid-template-columns:1fr}}
+
+/* 학생 이름 */
+.board small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(14px,2.4vh,20px);color:inherit}
+.board button,.board div{grid-template-columns:minmax(0,1fr);place-content:center stretch}
+.people em{font-style:normal;color:var(--moon)}
+#dlg textarea{background:#fff;color:var(--ink);border:2px solid #b9c4d8;width:100%;font:700 20px/1.5 "Nanum Gothic",sans-serif;padding:12px;border-radius:14px;resize:vertical;box-sizing:border-box}
+#dlg #count{color:#4c5872;font-size:16px;max-height:6em;overflow:auto}

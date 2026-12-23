@@ -43,6 +43,10 @@ st.forEach((s, i) => { s.k = 'n' + (i + 1); });
 check('20명 입장', await until(() => Object.keys(room.seats || {}).length === N, '20명 입장'));
 check('한 사람이 번호 두 개를 차지할 수 없음', await denied(st[0].db.update(base, { 'seats/n21': st[0].db.uid })));
 check('없는 번호로 들어올 수 없음', await denied(join(outsider, 'n21')));
+await host.db.set(`${base}/names`, { n1: '민준', n2: '서연' });
+check('들어온 학생은 이름을 봄', (await st[2].db.get(`${base}/names`))?.n1 === '민준');
+check('방 밖 사람은 이름을 못 봄', await denied(extraEye.db.get(`${base}/names`)));
+check('학생은 이름을 바꿀 수 없음', (await denied(st[0].db.set(`${base}/names/n1`, '장난'))) && (await denied(st[0].db.set(`${base}/names`, null))));
 check('다른 사람을 내보낼 수 없음', await denied(st[0].db.update(base, { 'seats/n2': null })));
 await ref.setup({ absent: { n20: true } }); await until(() => !room.seats.n20, '결석 처리');
 check('결석 번호는 들어올 수 없음', await denied(join(st[19], 'n20')));
@@ -103,8 +107,9 @@ while (rounds < 25) {
     await ref.pause(); await until(() => !room.pub.paused, '다시 시작');
     check('10초 더하기', Math.abs(room.pub.deadline - host.db.now() - left - 10000) < 1500);
   }
-  await Promise.all(on.map((s) => s.db.set(`${base}/picks/${r}/${s.k}`, pick(s.secret.spy ? others(s).filter((x) => !x.secret.spy) : others(s)).k)));
-  await until(() => Object.keys(room.picks?.[r] || {}).length === on.length, '밤 선택 모임');
+  const sent = Object.fromEntries(on.map((s) => [s.k, pick(s.secret.spy ? others(s).filter((x) => !x.secret.spy) : others(s)).k]));
+  await Promise.all(on.map((s) => s.db.set(`${base}/picks/${r}/${s.k}`, sent[s.k])));
+  await until(() => on.every((s) => room.picks?.[r]?.[s.k] === sent[s.k]), '밤 선택 모임'); // 바꾸기 전 번호가 아니라 마지막에 보낸 번호인지 봄
   const chosen = room.picks[r];
   if (rounds === 1) {
     const see = (x, y) => x.db.get(`${base}/picks/${r}/${y.k}`);
@@ -196,6 +201,7 @@ check('대기실에서 번호를 바꿀 수 있음', await until(() => room.seat
 await ref.next(); await until(() => room.pub.game === 2, '두 번째 판'); await wait(300);
 check('지난 판의 창으로 새 역할을 볼 수 없음', !leak && (await denied(a.db.get(`${base}/secret/g2/n1`))));
 check('두 번째 판의 내 역할은 보임', !!(await a.db.get(`${base}/secret/g2/n2`))?.role);
+check('다시 해도 이름이 남아 있음', room.names?.n2 === '서연');
 
 console.log('\n[방 지우기]');
 if (!real) {
