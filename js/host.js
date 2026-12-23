@@ -53,7 +53,7 @@ function lobby() {
 }
 const picked = (what) => { const p = room.pub; return Object.keys(room[what]?.[`g${p.game}r${p.round}`] || {}).filter((k) => p.alive?.[k]).length; };
 const boardView = () => { const ks = keys(room.pub.open); return `<div class="board" style="grid-template-columns:repeat(${Math.max(cols(ks.length), 10)},minmax(0,1fr))">${ks.map((k) => `<div class="${room.pub.alive?.[k] ? '' : 'out'}"><b>${num(k)}</b>${NAMES[k] ? `<small>${NAMES[k]}</small>` : ''}</div>`).join('')}</div>`; };
-const outs = () => { const l = room.pub.last || {}, ks = keys(l.out); return ks.length ? `<div class="outs">${ks.map((k) => `<div class="moon"><p class="big">${num(k)}</p><span>번</span></div>`).join('')}</div><h2>${jo(list(ks), '이')} 탈락했어요</h2>` : `<div class="moon"><p class="big two">${l.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div><h2>${keys(l.held).length ? `${jo(no(keys(l.held)[0]), '은')} 목숨이 하나 남아 버텼어요` : `${l.tie ? '표가 같아서 ' : ''}아무도 탈락하지 않았어요`}</h2>`; };
+const outs = () => { const l = room.pub.last || {}, ks = keys(l.out); return ks.length ? `<div class="outs">${ks.map((k) => `<div class="moon"><p class="big">${num(k)}</p><span>번</span></div>`).join('')}</div><h2>${jo(list(ks), '이')} 탈락했어요</h2>` : `<div class="moon"><p class="big two">${keys(l.tied).length ? '동점' : l.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div><h2>${keys(l.held).length ? `${jo(no(keys(l.held)[0]), '은')} 목숨이 하나 남아 버텼어요` : keys(l.tied).length ? `${list(keys(l.tied))}의 표가 같아요` : '아무도 탈락하지 않았어요'}</h2>`; };
 function view() {
   if (!code) return `<div class="versus">${patriots()}<div class="moon"><p class="big two">독립운동가<br>마피아</p></div>${traitors()}</div><h2>우리 사이에 숨은 친일파를 찾아라!</h2>`;
   if (!room?.gm) return '<h2>방을 불러오고 있어요</h2>';
@@ -65,7 +65,7 @@ function view() {
     case 'aim': return `<h2>게임을 시작하기 전이에요. 한 명을 고르세요</h2><p class="count">투표가 아니에요. 역할마다 고르는 뜻이 달라요</p><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('picks')}명이 골랐어요</p>`;
     case 'morning': return p.last?.news ? `<div class="withnews"><div>${outs()}</div>${paper(p.last.news)}</div>${boardView()}` : `${outs()}${boardView()}`;
     case 'talk': return `<div class="talkview"><div><h2>누가<br>친일파일까요?</h2><p class="time" id="time"></p><p class="count">태블릿에 생각을 써 보세요</p></div><div id="log">${talkList(room.chat?.[`g${p.game}r${p.round}`]).slice(-30).map((m) => bubble(m)).join('') || '<p class="small">글을 쓰면 여기에 나와요.</p>'}</div></div>`;
-    case 'vote': return `<h2>탈락할 사람에게 투표하세요</h2><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('votes')}명이 투표했어요</p>`;
+    case 'vote': return `<h2>${p.cand ? `${list(keys(p.cand))} 중에서 다시 투표하세요` : '탈락할 사람에게 투표하세요'}</h2><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('votes')}명이 투표했어요</p>`;
     case 'result': return `${outs()}<p class="count">${p.last?.total}명 중 ${p.last?.voted}명이 투표했어요</p>${boardView()}`;
     case 'end': return `<div style="--h:clamp(100px,19vh,210px)">${p.winner === 'jp' ? traitors() : patriots()}</div><h2 style="color:var(--moon)">${TEAM[p.winner] ? TEAM[p.winner] + ' 승리!' : '게임이 끝났어요'}</h2>${people(p.reveal, p.alive)}`;
   }
@@ -77,7 +77,7 @@ function bar() {
   const p = room.pub, w = room.gm.winner && (p.phase === 'morning' || p.phase === 'result');
   if (p.phase === 'end') return `<button class="go" data-act="again">같은 방에서 다시 하기</button><button data-act="menu">더 보기</button>`;
   const timed = ['aim', 'night', 'talk', 'vote'].includes(p.phase);
-  return `<button class="go" data-act="next" ${busy || (p.phase === 'lobby' && problem({ ...DEFAULTS, ...room.gm.set })) ? 'disabled' : ''}>${w ? '다음: 게임 결과' : p.phase === 'role' && Object.values(room.gm.players || {}).some((x) => x.role === '윤봉길') && p.ver === 2 ? '다음: 시작 전 정하기' : NEXT[p.phase]}</button>${timed ? `<button data-act="time">시간 10초 더</button><button data-act="pause" id="pause">${p.paused ? '이어서 하기' : '잠시 멈춤'}</button>` : ''}<button data-act="menu">더 보기</button>`;
+  return `<button class="go" data-act="next" ${busy || (p.phase === 'lobby' && problem({ ...DEFAULTS, ...room.gm.set })) ? 'disabled' : ''}>${w ? '다음: 게임 결과' : p.phase === 'role' && Object.values(room.gm.players || {}).some((x) => x.role === '윤봉길') && p.ver === 2 ? '다음: 시작 전 정하기' : NEXT[p.phase]}</button>${p.phase === 'result' && p.last?.tied && !w ? `<button data-act="revote" ${busy ? 'disabled' : ''}>동점자끼리 다시 투표</button>` : ''}${timed ? `<button data-act="time">시간 10초 더</button><button data-act="pause" id="pause">${p.paused ? '이어서 하기' : '잠시 멈춤'}</button>` : ''}<button data-act="menu">더 보기</button>`;
 }
 let shown = '';
 function draw() {
@@ -132,7 +132,7 @@ const chan = new BroadcastChannel('mafia-teacher' + (emu || ''));
 let far = [], told = '';
 function tell(force) {
   if (!room?.gm) return;
-  const go = $('#bar .go'), p = room.pub, s = { code, id: `${p.game}/${p.round}/${p.phase}`, label: go?.textContent, off: !!go?.disabled, act: go?.dataset.act, timed: !!$('#pause'), paused: !!p.paused };
+  const go = $('#bar .go'), p = room.pub, s = { code, id: `${p.game}/${p.round}/${p.phase}`, label: go?.textContent, off: !!go?.disabled, act: go?.dataset.act, timed: !!$('#pause'), revote: !!$('#bar [data-act=revote]'), paused: !!p.paused };
   if (force || told !== JSON.stringify(s)) { told = JSON.stringify(s); chan.postMessage(s); }
 }
 chan.onmessage = ({ data: m }) => {
@@ -142,7 +142,7 @@ chan.onmessage = ({ data: m }) => {
   if (m.pick !== undefined) { const f = far[m.pick]; far = []; return f?.(); }
   if ($(`#bar [data-act="${m.act}"]`)?.disabled !== false) return;
   if (m.act === 'next') next((h, p, buttons) => { far = buttons.map((b) => b[1]); chan.postMessage({ code, ask: { h, p, buttons: buttons.map((b) => [b[0], b[2] || '']) } }); });
-  else if (['time', 'pause', 'again'].includes(m.act)) $(`#bar [data-act="${m.act}"]`).click();
+  else if (['time', 'pause', 'again', 'revote'].includes(m.act)) $(`#bar [data-act="${m.act}"]`).click();
 };
 
 document.addEventListener('click', (e) => {
@@ -152,6 +152,7 @@ document.addEventListener('click', (e) => {
   if (act === 'next') next();
   if (act === 'time') run(ref.addTime);
   if (act === 'pause') run(ref.pause);
+  if (act === 'revote') run(ref.revote);
   if (act === 'menu') menu();
   if (act === 'again') run(ref.again);
   if (ver && +ver !== s.ver) run(() => ref.setup({ ver: +ver, counts: baseCounts(+ver) }));

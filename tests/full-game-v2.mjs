@@ -68,7 +68,16 @@ check('독립군은 밤에 버팀, 본인만 앎', (await log(군1, 1)).held ===
 check('신민회가 헌병을 조사하면 독립운동가', (await log(신민회, 1)).role === '독립운동가');
 check('서재필의 신문은 첫째 날에 안 나옴', !room.pub.last.news);
 check('다른 사람 기록은 볼 수 없음', await denied(cits[0].db.get(`${base}/secret/g1/${신민회.k}/log`)));
-await vote(군2);
+await ref.next(); await phaseIs('talk'); await ref.next(); await phaseIs('vote');
+await choose('votes', new Map([[군2, cits[0]], [cits[0], 군2], [cits[1], 신민회], [신민회, 군2], [cits[2], cits[0]]])); await ref.next(); await phaseIs('result');
+check('동점이면 탈락 없이 표가 같은 사람만 알림', gone() === '' && Object.keys(room.pub.last.tied).sort().join() === ks(군2, cits[0]));
+await ref.revote(); await phaseIs('vote');
+check('재투표는 앞의 표를 지우고 시작', !room.votes?.g1r1);
+check('재투표에서 동점자가 아닌 사람은 고를 수 없음', await denied(cits[1].db.set(`${base}/votes/g1r1/${cits[1].k}`, 신민회.k)));
+await choose('votes', new Map([[군2, cits[0]], [cits[0], 군2]])); await ref.next(); await phaseIs('result');
+check('재투표도 동점이면 한 번 더 할 수 있음', !!room.pub.last.tied); await ref.revote(); await phaseIs('vote');
+await choose('votes', new Map([['all', 군2]])); await ref.next(); await phaseIs('result');
+check('재투표 기록이 따로 남음', !!room.gm.log.g1r1v && !!room.gm.log.g1r1v1 && !!room.gm.log.g1r1v2);
 check('독립군은 투표에서 버티고 모두에게 알림', gone() === '' && room.pub.last.held?.[군2.k] && room.pub.alive[군2.k] && (await mine(군2)).life === 1);
 
 console.log('\n[둘째 날]');
@@ -77,7 +86,7 @@ await night([[spies[1], cits[0]], [spies[2], cits[0]], [spies[3], cits[0]], [spi
 check('광혜원이 살리고, 의열단은 헌병에게 안 통함', gone() === '', gone());
 check('신민회가 친일파를 알아냄', (await log(신민회, 2)).role === '친일파');
 check('신문 기사를 모두가 봄', JSON.stringify(await cits[1].db.get(`${base}/pub/last/news`)) === JSON.stringify({ role: '친일파', t: spies[3].k }));
-await vote(윤봉길);
+await vote(윤봉길); check('다음 투표는 다시 모두 중에서 고름', !room.pub.cand);
 check('윤봉길과 정한 사람이 함께 탈락', gone() === ks(윤봉길, spies[2]), gone());
 
 console.log('\n[셋째 날: 헌병이 변함]');

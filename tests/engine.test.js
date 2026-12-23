@@ -84,11 +84,11 @@ test('투표: 가장 많은 표를 받은 사람이 탈락', () => {
 });
 test('동점 투표: 아무도 탈락하지 않는다', () => {
   const r = resolveVote({ ...team(`친일파 의사 ${P} ${P}`), votes: { n1: 'n2', n2: 'n1' } });
-  assert.deepEqual(r.out, []); assert.equal(r.tie, true);
+  assert.deepEqual(r.out, []); assert.equal(r.tie, true); assert.deepEqual(r.tied, ['n1', 'n2']);
 });
 test('모두 기권하면 아무도 탈락하지 않고, 탈락한 사람의 표는 세지 않는다', () => {
   const s = team(`친일파 ${P} ${P}`);
-  assert.deepEqual(tally(s.alive, {}), { top: null, tie: false, voted: 0 });
+  assert.deepEqual(tally(s.alive, {}), { top: null, tie: false, tied: [], voted: 0 });
   delete s.alive.n3;
   assert.equal(tally(s.alive, { n3: 'n1' }).top, null);
 });

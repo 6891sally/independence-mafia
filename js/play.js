@@ -70,22 +70,22 @@ const alive = () => !!pub.alive?.[me];
 const open = () => !pub.paused && pub.deadline > db.now();
 
 function board(chosen) {
-  const ks = keys(pub.open), can = open();
+  const ks = keys(pub.open), can = open(), cand = pub.phase === 'vote' && pub.cand; // cand: 재투표 때 고를 수 있는 사람
   return `<div class="board" style="grid-template-columns:repeat(${cols(ks.length)},minmax(0,1fr))">${ks.map((k) => {
     const on = pub.alive?.[k];
-    return `<button data-k="${k}" class="${on ? '' : 'out'}${chosen === k ? ' on' : ''}" aria-pressed="${chosen === k}" ${on && can ? '' : 'disabled'}><b>${num(k)}</b><small>${[NAMES[k], k === me ? (NAMES[k] ? '(나)' : '나') : '', on ? '' : '탈락'].filter(Boolean).join(' ')}</small></button>`;
+    return `<button data-k="${k}" class="${on ? '' : 'out'}${chosen === k ? ' on' : ''}" aria-pressed="${chosen === k}" ${on && can && (!cand || cand[k]) ? '' : 'disabled'}><b>${num(k)}</b><small>${[NAMES[k], k === me ? (NAMES[k] ? '(나)' : '나') : '', on ? '' : '탈락'].filter(Boolean).join(' ')}</small></button>`;
   }).join('')}</div>`;
 }
 const outs = () => {
   const ks = keys(pub.last?.out);
-  return `<div class="moon"><p class="big ${ks.length > 3 ? 'two many' : ks.length > 1 || !ks.length ? 'two' : ''}">${ks.length ? ks.map((k) => num(k) + '번').join('<br>') : pub.last?.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div>`;
+  return `<div class="moon"><p class="big ${ks.length > 3 ? 'two many' : ks.length > 1 || !ks.length ? 'two' : ''}">${ks.length ? ks.map((k) => num(k) + '번').join('<br>') : pub.last?.tied ? '동점' : pub.last?.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div>`;
 };
 const outText = () => {
   const ks = keys(pub.last?.out), held = keys(pub.last?.held);
   if (held.length && !ks.length) return `${jo(no(held[0]), '은')} 목숨이 하나 남아 버텼어요`;
   if (pub.last?.out?.[me]) return '내가 탈락했어요';
   if (ks.length) return `${jo(list(ks), '이')} 탈락했어요`;
-  return pub.last?.type === 'vote' ? (pub.last.tie ? '표가 같아서 아무도 탈락하지 않았어요' : '아무도 탈락하지 않았어요') : '아무도 탈락하지 않았어요';
+  return pub.last?.tied ? `${list(keys(pub.last.tied))}의 표가 같아요` : '아무도 탈락하지 않았어요';
 };
 const guess = () => `<h2>어느 팀이 이길까요?</h2><div class="duo">${['kr', 'jp'].map((t) => `<button data-guess="${t}" aria-pressed="${predict === t}">${TEAM[t]}</button>`).join('')}</div><p class="small">${predict ? '골랐어요. 게임이 끝나기 전까지 바꿀 수 있어요.' : '한 팀을 골라 보세요.'}</p>`;
 
@@ -112,7 +112,7 @@ function stage() {
   if (!alive()) return `<h2 class="small" style="font-size:22px">나는 탈락했어요. 조용히 지켜봐 주세요.</h2>${guess()}${pub.phase === 'talk' ? '<div id="log" aria-live="polite"></div>' : ''}`;
   const night = pub.phase !== 'vote', c = night ? picks[me] : vote; // 밤과 시작 전 정하기는 같은 모양
   const tip = msg || (pub.paused ? '선생님이 잠시 멈췄어요.' : !open() ? '시간이 끝났어요. 선생님을 기다려요.' : c ? `${jo(no(c), '을')} 골랐어요. 시간이 끝나기 전까지 바꿀 수 있어요.` : '번호를 누르면 골라져요.');
-  return `<h2>${night ? '한 명을 고르세요' : '탈락할 사람에게 투표하세요'}</h2>${board(c)}<p class="warn" role="status">${tip}</p>`;
+  return `<h2>${night ? '한 명을 고르세요' : pub.cand ? `${list(keys(pub.cand))} 중에서 다시 투표하세요` : '탈락할 사람에게 투표하세요'}</h2>${board(c)}<p class="warn" role="status">${tip}</p>`;
 }
 const PAIR = ['의사', '독립군'];
 const pals = () => (secret.spy ? '우리 편' : `같은 ${secret.role}`);
@@ -218,7 +218,7 @@ document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const { k, seat, guess: g, act } = b.dataset;
-  if (k && (pub.phase === 'night' || pub.phase === 'vote')) choose(k);
+  if (k && ['aim', 'night', 'vote'].includes(pub.phase)) choose(k);
   if (seat) sit(seat);
   if (g) db.set(`${base()}/predict/${gameOf}`, g).catch(() => {});
   if (act === 'card') openCard();

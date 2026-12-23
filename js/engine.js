@@ -111,15 +111,15 @@ export function tally(alive, votes = {}) {
   for (const k of living(alive)) if (votes[k] && alive[votes[k]]) { count[votes[k]] = (count[votes[k]] || 0) + 1; voted++; }
   const list = Object.entries(count).sort((a, b) => b[1] - a[1]);
   const tie = list.length > 1 && list[0][1] === list[1][1];
-  return { top: list.length && !tie ? list[0][0] : null, tie, voted };
+  return { top: list.length && !tie ? list[0][0] : null, tie, tied: tie ? list.filter((x) => x[1] === list[0][1]).map((x) => x[0]).sort(byNum) : [], voted };
 }
 
 export function resolveVote({ ver, players: P, alive: A, votes, aim = null }) {
   const players = structuredClone(P), alive = { ...A };
-  const { top, tie, voted } = tally(alive, votes);
+  const { top, tie, tied, voted } = tally(alive, votes);
   const out = [], held = [];
   if (top) (hit(players, top) ? out : held).push(top);
-  return { players, alive, tie, voted, out, held, ...after(ver, players, alive, out, aim) };
+  return { players, alive, tie, tied, voted, out, held, ...after(ver, players, alive, out, aim) };
 }
 
 // 'kr' 대한민국 팀, 'jp' 친일파 팀, null 계속. 두 조건이 함께 맞으면 대한민국 팀

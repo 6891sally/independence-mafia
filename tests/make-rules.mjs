@@ -18,7 +18,7 @@ const no = { '.validate': false };
 // 고르기와 투표: 정해진 단계, 정해진 시간, 살아 있는 사람만
 const choose = (p, self) => ({
   '.write': `${mine} && newData.exists() && ${p === 'night' ? `(${phase} === 'night' || ${phase} === 'aim')` : `${phase} === '${p}'`} && ${nowKey} && ${alive('$n')} && ${at("'pub/deadline'")} > now`,
-  '.validate': `newData.isString() && newData.val().matches(/^n[0-9]+$/) && ${alive('newData.val()')} && (newData.val() !== $n${self ? ` || ${R}.child('secret/' + ${game} + '/' + $n + '/self').val() === true` : ''})`
+  '.validate': `newData.isString() && newData.val().matches(/^n[0-9]+$/) && ${alive('newData.val()')} && (newData.val() !== $n${self ? ` || ${R}.child('secret/' + ${game} + '/' + $n + '/self').val() === true` : ''})${p === 'vote' ? ` && (!${R}.child('pub/cand').exists() || ${at("'pub/cand/' + newData.val()")} === true)` : ''}`
 });
 const ownNow = `${mine} && ${playing} && $r.beginsWith(${game} + 'r')`;
 

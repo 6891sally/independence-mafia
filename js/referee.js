@@ -65,7 +65,7 @@ export function makeReferee(db, code, room) {
       const p = players[k], spy = p.role === '친일파';
       secret[k] = { role: p.role, who: p.who, fact: p.fact, spy, self: p.role === '의사' || p.role === '광혜원', mates: knows.includes(p.role) ? flags(nums.filter((x) => x !== k && players[x].role === p.role)) : null, life: s.ver === 2 && p.role === '독립군' ? p.life : null };
     }
-    await up({ ...still('role'), 'pub/ver': s.ver, 'pub/game': g, 'pub/round': 1, 'pub/open': flags(nums), 'pub/alive': flags(nums), 'pub/last': null, 'pub/winner': null, 'pub/reveal': null,
+    await up({ ...still('role'), 'pub/ver': s.ver, 'pub/game': g, 'pub/round': 1, 'pub/open': flags(nums), 'pub/alive': flags(nums), 'pub/last': null, 'pub/cand': null, 'pub/revote': 0, 'pub/winner': null, 'pub/reveal': null,
       secret: { ['g' + g]: secret }, picks: null, votes: null, predict: null, chat: null, chatAt: null, ack: null, cmd: null, 'gm/players': players, 'gm/log': null, 'gm/winner': null, 'gm/aim': null });
   }
   function ending(w) {
@@ -104,9 +104,9 @@ export function makeReferee(db, code, room) {
     await up(o);
   }
   async function endVote() {
-    const votes = await closeAndRead('votes'), s = state(), r = resolveVote({ ...s, votes });
-    await up({ ...still('result'), 'pub/alive': r.alive, ...changes(r), 'pub/last': { type: 'vote', out: flags(r.out), held: flags(r.held), tie: r.tie, voted: r.voted, total: Object.keys(s.alive).length }, 'gm/players': r.players,
-      'gm/winner': winner(s.ver, r.players, r.alive, set().jpRule), [`gm/log/${rKey()}v`]: { round: s.round, type: 'vote', out: flags(r.out), tie: r.tie, voted: r.voted, ...extra(r) } });
+    const votes = await closeAndRead('votes'), s = state(), r = resolveVote({ ...s, votes }), again = pub().revote || 0;
+    await up({ ...still('result'), 'pub/alive': r.alive, ...changes(r), 'pub/last': { type: 'vote', out: flags(r.out), held: flags(r.held), tied: flags(r.tied), tie: r.tie, voted: r.voted, total: Object.keys(s.alive).length }, 'gm/players': r.players,
+      'gm/winner': winner(s.ver, r.players, r.alive, set().jpRule), [`gm/log/${rKey()}v${again || ''}`]: { round: s.round, type: 'vote', again, tied: flags(r.tied), out: flags(r.out), tie: r.tie, voted: r.voted, ...extra(r) } });
   }
   const api = {
     start,
@@ -118,10 +118,15 @@ export function makeReferee(db, code, room) {
         case 'aim': return endAim();
         case 'night': return endNight();
         case 'morning': return up(w ? ending(w) : timed('talk'));
-        case 'talk': return up(timed('vote'));
+        case 'talk': return up({ ...timed('vote'), 'pub/cand': null, 'pub/revote': 0 });
         case 'vote': return endVote();
         case 'result': return up(w ? ending(w) : { ...timed('night'), 'pub/round': pub().round + 1 });
       }
+    },
+    // 동점이면 표가 같은 사람들만 두고 다시 투표. 앞의 표는 지움
+    revote() {
+      const p = pub(), tied = p.last?.tied;
+      if (p.phase === 'result' && tied) return up({ ...timed('vote'), 'pub/cand': tied, 'pub/revote': (p.revote || 0) + 1, [`votes/${rKey()}`]: null });
     },
     addTime() {
       const p = pub();
@@ -154,7 +159,7 @@ export function makeReferee(db, code, room) {
     },
     stop: () => up(ending('none')),
     // 같은 방에서 다시 하기: 자리와 설정은 그대로
-    again: () => up({ ...still('lobby'), 'pub/round': 0, 'pub/alive': null, 'pub/last': null, 'pub/winner': null, 'pub/reveal': null, secret: null, picks: null, votes: null, predict: null, chat: null, chatAt: null, ack: null,
+    again: () => up({ ...still('lobby'), 'pub/round': 0, 'pub/alive': null, 'pub/last': null, 'pub/cand': null, 'pub/revote': 0, 'pub/winner': null, 'pub/reveal': null, secret: null, picks: null, votes: null, predict: null, chat: null, chatAt: null, ack: null,
       'gm/players': null, 'gm/log': null, 'gm/winner': null, 'pub/open': openNumbers(set()) }),
     close: () => db.update('', { [base]: null, [`index/${code}`]: null }),
     // 대기실에서 설정 바꾸기. 결석이 된 번호의 자리는 비움
