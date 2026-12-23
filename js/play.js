@@ -5,7 +5,7 @@ import { isBad } from './filter.js';
 import { NAMES, setNames, jo } from './names.js';
 import { backdrop, patriots, flower } from './art.js';
 import { num } from './engine.js';
-import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble } from './common.js';
+import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble, paper } from './common.js';
 
 backdrop();
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -78,10 +78,11 @@ function board(chosen) {
 }
 const outs = () => {
   const ks = keys(pub.last?.out);
-  return `<div class="moon"><p class="big ${ks.length > 1 || !ks.length ? 'two' : ''}">${ks.length ? ks.map((k) => num(k) + '번').join('<br>') : pub.last?.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div>`;
+  return `<div class="moon"><p class="big ${ks.length > 3 ? 'two many' : ks.length > 1 || !ks.length ? 'two' : ''}">${ks.length ? ks.map((k) => num(k) + '번').join('<br>') : pub.last?.type === 'vote' ? '탈락<br>없음' : '모두<br>무사해요'}</p></div>`;
 };
 const outText = () => {
-  const ks = keys(pub.last?.out);
+  const ks = keys(pub.last?.out), held = keys(pub.last?.held);
+  if (held.length && !ks.length) return `${jo(no(held[0]), '은')} 목숨이 하나 남아 버텼어요`;
   if (pub.last?.out?.[me]) return '내가 탈락했어요';
   if (ks.length) return `${jo(list(ks), '이')} 탈락했어요`;
   return pub.last?.type === 'vote' ? (pub.last.tie ? '표가 같아서 아무도 탈락하지 않았어요' : '아무도 탈락하지 않았어요') : '아무도 탈락하지 않았어요';
@@ -106,25 +107,39 @@ function stage() {
   if (pub.phase === 'role') return seen
     ? '<div class="moon"><p class="big two">준비<br>끝</p></div><h2>친구들을 기다려요</h2><p class="small">내 역할은 게임이 끝날 때까지 비밀이에요.</p>'
     : `<div class="moon"><p class="big">${num(me)}</p><span>번의 역할</span></div><h2>나만 화면을 보세요</h2><button class="go" data-act="card">내 역할 보기</button>`;
-  if (pub.phase === 'morning' || pub.phase === 'result') return `${outs()}<h2>${outText()}</h2>${alive() ? '' : guess()}`;
+  if (pub.phase === 'morning' || pub.phase === 'result') return `${pub.phase === 'morning' && pub.last?.news ? `<div class="withnews">${outs()}${paper(pub.last.news)}</div>` : outs()}<h2>${outText()}</h2>${alive() ? '' : guess()}`;
   if (pub.phase === 'talk' && alive()) return '<div id="log" aria-live="polite"></div><form id="say"><input id="text" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="하고 싶은 말" placeholder="누가 친일파일까요? 생각을 써 보세요"><button class="go">보내기</button></form><p class="warn" id="tip" role="status"></p>';
   if (!alive()) return `<h2 class="small" style="font-size:22px">나는 탈락했어요. 조용히 지켜봐 주세요.</h2>${guess()}${pub.phase === 'talk' ? '<div id="log" aria-live="polite"></div>' : ''}`;
-  const night = pub.phase === 'night', c = night ? picks[me] : vote;
+  const night = pub.phase !== 'vote', c = night ? picks[me] : vote; // 밤과 시작 전 정하기는 같은 모양
   const tip = msg || (pub.paused ? '선생님이 잠시 멈췄어요.' : !open() ? '시간이 끝났어요. 선생님을 기다려요.' : c ? `${jo(no(c), '을')} 골랐어요. 시간이 끝나기 전까지 바꿀 수 있어요.` : '번호를 누르면 골라져요.');
   return `<h2>${night ? '한 명을 고르세요' : '탈락할 사람에게 투표하세요'}</h2>${board(c)}<p class="warn" role="status">${tip}</p>`;
 }
 const PAIR = ['의사', '독립군'];
 const pals = () => (secret.spy ? '우리 편' : `같은 ${secret.role}`);
 const palLine = (none) => (secret.spy || PAIR.includes(secret.role) ? `${pals()}: ${list(keys(secret.mates)) || '나 혼자예요'}` : none);
+// 버전 2의 밤 안내. 없으면 능력 없는 사람과 같은 말
+const nightTip = () => ({
+  헌병: secret.turned && '친일파로 변했어요. 탈락시킬 사람을 골라요.',
+  의열단: '친일파 같은 사람을 골라요. 친일파가 맞으면 탈락해요.',
+  광혜원: '오늘 밤 살릴 사람을 골라요. 나를 골라도 돼요.',
+  신민회: '역할을 알고 싶은 사람을 골라요. 결과는 아침에 여기 나와요.',
+  서재필: pub.round < 2 ? '신문은 둘째 날 밤부터 나와요. 오늘은 고르기만 해요.' : '신문에 실을 사람을 골라요. 아침에 그 사람의 역할이 모두에게 나와요.',
+  독립군: `가장 의심되는 사람을 골라요. 남은 목숨은 ${secret.life}개예요.`
+}[secret.role]);
 // 쪽지: 모든 역할이 같은 자리, 같은 크기, 같은 색
 function memo() {
   const old = Object.entries(secret.log || {}).sort((a, b) => num(a[0]) - num(b[0]));
-  const log = old.map(([r, l]) => `${num(r)}일째 밤 ${l.t === 'x' ? '안 고름' : no(l.t) + (l.spy === undefined ? '' : l.spy ? ' 친일파예요' : ' 친일파가 아니에요')}`).join(', ');
+  const log = old.map(([r, l]) => `${num(r) ? num(r) + '일째 밤' : '시작 전'} ${l.t === 'x' ? '안 고름' : no(l.t) + (l.role ? `(${l.role})` : l.spy === undefined ? '' : l.spy ? ' 친일파예요' : ' 친일파가 아니에요')}${l.held ? ' · 공격을 받았지만 버텼어요' : ''}`).join(', ');
+  const plain = '가장 의심되는 사람을 골라요. 게임 결과에는 영향이 없어요.', past = `<p>${log || '아직 지난 기록이 없어요.'}</p>`;
+  if (pub.phase === 'aim') return `<p>${secret.role === '윤봉길' ? '내가 탈락할 때 함께 탈락할 사람을 정해요. 친일파 같은 사람을 고르세요.' : plain}</p>${past}`;
+  if (pub.phase === 'night' && alive() && pub.ver === 2 && secret.role !== '친일파') return `<p>${nightTip() || plain}</p>${past}`;
   if (pub.phase === 'night' && alive()) {
     const now = keys(secret.mates).filter((k) => pub.alive[k]).map((k) => `${no(k)} → ${picks[k] ? no(picks[k]) : '아직'}`).join(', ');
-    const a = (now ? `${pals()}${secret.role === '의사' ? '가' : '이'} 고른 번호: ${now}. ` : secret.spy ? '우리 편은 나 혼자예요. ' : '') + (secret.spy ? '' : { 의사: '오늘 밤 지켜 줄 사람을 골라요. 나를 골라도 돼요.', 독립군: '친일파인지 확인할 사람을 골라요. 결과는 아침에 여기 나와요.' }[secret.role] || '가장 의심되는 사람을 골라요. 게임 결과에는 영향이 없어요.');
+    const a = (now ? `${pals()}${secret.role === '의사' ? '가' : '이'} 고른 번호: ${now}. ` : secret.spy ? '우리 편은 나 혼자예요. ' : '') + (secret.spy ? '' : { 의사: '오늘 밤 지켜 줄 사람을 골라요. 나를 골라도 돼요.', 독립군: '친일파인지 확인할 사람을 골라요. 결과는 아침에 여기 나와요.' }[secret.role] || plain);
     return `<p>${a}</p><p>${log || '아직 지난 기록이 없어요.'}</p>`;
   }
+  if (secret.turned) return `<p>친일파가 모두 탈락해서 내가 친일파로 변했어요.</p>${past}`;
+  if (secret.life) return `<p>남은 목숨은 ${secret.life}개예요.</p>${past}`;
   return `<p>${palLine('내가 밤에 고른 사람이 여기에 남아요.')}</p><p>${log || '아직 지난 기록이 없어요.'}</p>`;
 }
 // 토의 글. 글을 쓰는 동안 글쇠판이 닫히지 않게 글 목록만 새로 그림
@@ -174,7 +189,7 @@ function closeCard() { clearTimeout(hide); const d = $('#dlg'); if (d.open) d.cl
 function openCard() {
   if (!secret) return;
   const d = $('#dlg'); d.style.width = 'min(96vw,820px)';
-  d.innerHTML = `<div class="paper" style="padding:0;width:100%">${flower()}<p class="tag">${no(me)}의 역할</p><p class="big">${secret.role}</p><p class="who">${secret.who || ''}</p><p class="fact">${secret.fact || ''}</p><p class="job">${ROLES[pub.ver][secret.role].job}</p><p class="pal">${palLine('내 역할은 끝날 때까지 비밀이에요.')}</p><button class="go" data-act="hide">다 봤어요, 가리기</button></div>`;
+  d.innerHTML = `<div class="paper" style="padding:0;width:100%">${flower()}<p class="tag">${no(me)}의 역할</p><p class="big">${secret.role}</p><p class="who">${secret.who || ''}</p><p class="fact">${secret.fact || ''}</p><p class="job">${secret.turned ? '친일파로 변했어요. 밤마다 탈락시킬 사람을 골라요. 누가 조사해도 독립운동가로 나와요.' : ROLES[pub.ver][secret.role].job}</p><p class="pal">${palLine('내 역할은 끝날 때까지 비밀이에요.')}</p><button class="go" data-act="hide">다 봤어요, 가리기</button></div>`;
   d.showModal(); clearTimeout(hide); hide = setTimeout(doneCard, 15000);
 }
 function doneCard() {
@@ -184,9 +199,9 @@ function doneCard() {
 $('#dlg').addEventListener('cancel', (e) => { e.preventDefault(); doneCard(); });
 
 async function choose(k) {
-  const night = pub.phase === 'night';
-  if (k === me && !(night && secret.self)) { msg = '나는 고를 수 없어요.'; return draw(); }
-  if (night && !secret.self && secret.mates?.[k]) { msg = '이 사람은 고를 수 없어요.'; return draw(); }
+  const real = pub.phase === 'night', night = real || pub.phase === 'aim';
+  if (k === me && !(real && secret.self)) { msg = '나는 고를 수 없어요.'; return draw(); }
+  if (real && !secret.self && secret.mates?.[k]) { msg = '이 사람은 고를 수 없어요.'; return draw(); }
   msg = '';
   try { await db.set(`${base()}/${night ? 'picks' : 'votes'}/g${pub.game}r${pub.round}/${me}`, k); }
   catch { msg = '시간이 끝나서 고를 수 없어요.'; draw(); }

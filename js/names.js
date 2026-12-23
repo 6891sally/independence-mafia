@@ -9,7 +9,7 @@ export function setNames(o) {
 }
 export const no = (k) => `${num(k)}번${NAMES[k] ? ' ' + NAMES[k] : ''}`;
 // 앞말의 받침에 맞는 조사 붙이기: jo('민수', '을') → '민수를'
-const PAIRS = { 이: '가', 을: '를', 은: '는' };
+const PAIRS = { 이: '가', 을: '를', 은: '는', 과: '와' };
 export function jo(word, j) {
   const c = word.charCodeAt(word.length - 1) - 0xac00;
   return word + (c >= 0 && c < 11172 && c % 28 === 0 ? PAIRS[j] : j);

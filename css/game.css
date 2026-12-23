@@ -177,3 +177,17 @@ dialog .paper{border:0}
 .people em{font-style:normal;color:var(--moon)}
 #dlg textarea{background:#fff;color:var(--ink);border:2px solid #b9c4d8;width:100%;font:700 20px/1.5 "Nanum Gothic",sans-serif;padding:12px;border-radius:14px;resize:vertical;box-sizing:border-box}
 #dlg #count{color:#4c5872;font-size:16px;max-height:6em;overflow:auto}
+
+/* 버전 2: 아침 신문, 대기실 설정 칸 */
+.withnews{display:flex;align-items:center;justify-content:center;gap:clamp(20px,4vw,60px);flex-wrap:wrap}
+.news{background:linear-gradient(#fbf3dd,#efe1bd);color:#2b1d1a;border:6px double #6b5d38;padding:clamp(12px,2.4vh,24px) clamp(20px,3vw,44px);transform:rotate(-1.5deg);max-width:min(90vw,620px);text-align:center;font-family:"Nanum Gothic",sans-serif}
+.news .mast{font:400 clamp(24px,4.6vh,46px)/1.2 Jua,sans-serif;border-bottom:3px solid #6b5d38;padding-bottom:.2em;margin-bottom:.4em;letter-spacing:.12em}
+.news .head{font-weight:800;font-size:clamp(20px,3.8vh,38px);line-height:1.4}
+#stage .withnews .moon{width:min(30vh,240px)}
+#main .withnews{gap:40px}#main .withnews>div:first-child{display:grid;gap:14px;justify-items:center}#main .withnews .moon{width:min(28vh,300px)}
+.set.v2{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.set.v2>div{padding:4px 12px;border-radius:14px}.set.v2 b{font-size:20px}
+.set.v2 .step button{width:40px;min-height:40px;font-size:24px}.set.v2 .step output{min-width:44px;font-size:24px}
+.set .wide{grid-column:span 2}
+@media(max-width:900px){.set.v2{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.set .wide{grid-column:auto}}
+.moon .big.two.many{font-size:clamp(24px,6vh,46px)}

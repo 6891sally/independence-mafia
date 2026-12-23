@@ -3,7 +3,9 @@ import { ROLES } from './roles.js';
 import { deal, resolveNight, resolveVote, winner, checkCounts, isSpy, key, mix, rnd } from './engine.js';
 
 const DAY = 86400000;
-export const DEFAULTS = { ver: 1, size: 20, absent: {}, counts: { 친일파: 5, 의사: 2, 독립군: 2 }, kill: 'auto', night: 40, talk: 120, vote: 40 };
+export const DEFAULTS = { ver: 1, size: 20, absent: {}, counts: { 친일파: 5, 의사: 2, 독립군: 2 }, kill: 'auto', jpRule: 'count', aim: 30, night: 40, talk: 120, vote: 40 };
+// 버전을 바꿀 때 쓰는 기본 인원 (독립운동가는 나머지로 저절로 정해짐)
+export const baseCounts = (ver) => Object.fromEntries(Object.entries(ROLES[ver]).filter(([r]) => r !== '독립운동가').map(([r, v]) => [r, v.d]));
 const FRESH = { phase: 'lobby', round: 0, deadline: 0, left: 0, paused: false };
 
 // 게임에 참여하는 번호
@@ -61,7 +63,7 @@ export function makeReferee(db, code, room) {
     const knows = ['친일파', '의사', '독립군'], secret = {};
     for (const k of nums) {
       const p = players[k], spy = p.role === '친일파';
-      secret[k] = { role: p.role, who: p.who, fact: p.fact, spy, self: p.role === '의사' || p.role === '광혜원', mates: knows.includes(p.role) ? flags(nums.filter((x) => x !== k && players[x].role === p.role)) : null };
+      secret[k] = { role: p.role, who: p.who, fact: p.fact, spy, self: p.role === '의사' || p.role === '광혜원', mates: knows.includes(p.role) ? flags(nums.filter((x) => x !== k && players[x].role === p.role)) : null, life: s.ver === 2 && p.role === '독립군' ? p.life : null };
     }
     await up({ ...still('role'), 'pub/ver': s.ver, 'pub/game': g, 'pub/round': 1, 'pub/open': flags(nums), 'pub/alive': flags(nums), 'pub/last': null, 'pub/winner': null, 'pub/reveal': null,
       secret: { ['g' + g]: secret }, picks: null, votes: null, predict: null, chat: null, chatAt: null, ack: null, cmd: null, 'gm/players': players, 'gm/log': null, 'gm/winner': null, 'gm/aim': null });
@@ -76,18 +78,35 @@ export function makeReferee(db, code, room) {
     await up({ 'pub/deadline': 0, 'pub/left': 0 });
     return (await db.get(`${base}/${what}/${rKey()}`)) || {};
   }
+  // 버전 2: 윤봉길이 있으면 첫날 밤 전에 함께 탈락할 사람을 정함. 들키지 않게 모두가 고름 (0일째로 기록)
+  const hasAim = () => pub().ver === 2 && Object.values(room().gm.players).some((p) => p.role === '윤봉길');
+  async function endAim() {
+    const picks = await closeAndRead('picks'), { players, alive } = state();
+    const o = { ...timed('night'), 'pub/round': 1, 'gm/aim': picks[Object.keys(players).find((k) => players[k].role === '윤봉길')] || null };
+    for (const k in alive) o[`secret/${gKey()}/${k}/log/r0`] = { t: picks[k] || 'x' };
+    await up(o);
+  }
+  // 버전 2에서 본인만 아는 변화: 독립군의 남은 목숨, 헌병이 친일파로 변함
+  function changes(r) {
+    const o = {};
+    if (pub().ver !== 2) return o;
+    for (const k in r.players) if (r.players[k].role === '독립군') o[`secret/${gKey()}/${k}/life`] = Math.max(0, r.players[k].life);
+    if (r.turned) { o[`secret/${gKey()}/${r.turned}/turned`] = true; o[`secret/${gKey()}/${r.turned}/spy`] = true; }
+    return o;
+  }
+  const extra = (r) => ({ held: flags(r.held), chained: r.chained || null, turned: r.turned || null });
   async function endNight() {
     const picks = await closeAndRead('picks'), s = state(), r = resolveNight({ ...s, picks });
-    const o = { ...still('morning'), 'pub/alive': r.alive, 'pub/last': { type: 'night', out: flags(r.out) }, 'gm/players': r.players,
-      'gm/winner': winner(s.ver, r.players, r.alive, set().jpRule), [`gm/log/${rKey()}n`]: { round: s.round, type: 'night', kills: flags(r.kills), saved: flags(r.saved), out: flags(r.out) } };
-    // 모든 학생에게 똑같은 모양의 기록을 남김. 독립군에게만 결과가 더해짐
-    for (const k in s.alive) o[`secret/${gKey()}/${k}/log/r${s.round}`] = r.results[k] || { t: picks[k] || 'x' };
+    const o = { ...still('morning'), 'pub/alive': r.alive, ...changes(r), 'pub/last': { type: 'night', out: flags(r.out), news: r.news }, 'gm/players': r.players,
+      'gm/winner': winner(s.ver, r.players, r.alive, set().jpRule), [`gm/log/${rKey()}n`]: { round: s.round, type: 'night', kills: flags(r.kills), saved: flags(r.saved), out: flags(r.out), news: r.news, ...extra(r) } };
+    // 모든 학생에게 똑같은 모양의 기록을 남김. 알아낸 것과 버틴 것은 본인 기록에만 더해짐
+    for (const k in s.alive) o[`secret/${gKey()}/${k}/log/r${s.round}`] = { ...(r.results[k] || { t: picks[k] || 'x' }), ...(r.held.includes(k) ? { held: true } : {}) };
     await up(o);
   }
   async function endVote() {
     const votes = await closeAndRead('votes'), s = state(), r = resolveVote({ ...s, votes });
-    await up({ ...still('result'), 'pub/alive': r.alive, 'pub/last': { type: 'vote', out: flags(r.out), tie: r.tie, voted: r.voted, total: Object.keys(s.alive).length }, 'gm/players': r.players,
-      'gm/winner': winner(s.ver, r.players, r.alive, set().jpRule), [`gm/log/${rKey()}v`]: { round: s.round, type: 'vote', out: flags(r.out), tie: r.tie, voted: r.voted } });
+    await up({ ...still('result'), 'pub/alive': r.alive, ...changes(r), 'pub/last': { type: 'vote', out: flags(r.out), held: flags(r.held), tie: r.tie, voted: r.voted, total: Object.keys(s.alive).length }, 'gm/players': r.players,
+      'gm/winner': winner(s.ver, r.players, r.alive, set().jpRule), [`gm/log/${rKey()}v`]: { round: s.round, type: 'vote', out: flags(r.out), tie: r.tie, voted: r.voted, ...extra(r) } });
   }
   const api = {
     start,
@@ -95,7 +114,8 @@ export function makeReferee(db, code, room) {
       const w = room().gm.winner;
       switch (pub().phase) {
         case 'lobby': return start();
-        case 'role': return up(timed('night'));
+        case 'role': return up(hasAim() ? { ...timed('aim'), 'pub/round': 0 } : timed('night'));
+        case 'aim': return endAim();
         case 'night': return endNight();
         case 'morning': return up(w ? ending(w) : timed('talk'));
         case 'talk': return up(timed('vote'));
@@ -116,11 +136,15 @@ export function makeReferee(db, code, room) {
     // 잘못 처리된 탈락 되돌리기. 이미 끝난 게임이면 끝나기 전 단계로 돌아감
     async revive(k) {
       const p = pub(), r = room();
-      if (!p.open?.[k] || p.alive?.[k] || p.phase === 'lobby' || p.phase === 'role') return;
+      if (!p.open?.[k] || p.alive?.[k] || ['lobby', 'role', 'aim'].includes(p.phase)) return;
       const players = structuredClone(r.gm.players), alive = { ...p.alive, [k]: true };
       players[k].life = 1;
+    const back = {};
+    if (p.ver === 2 && players[k].role === '독립군') back[`secret/${gKey()}/${k}/life`] = 1;
+    // 되살아난 사람이 친일파면, 그 때문에 변했던 헌병은 원래대로
+    if (players[k].role === '친일파') for (const x in players) if (players[x].turned) { players[x].turned = null; back[`secret/${gKey()}/${x}/turned`] = null; back[`secret/${gKey()}/${x}/spy`] = false; }
       const w = winner(p.ver, players, alive, set().jpRule);
-      const o = { [`pub/alive/${k}`]: true, 'gm/players': players, 'gm/winner': w, [`pub/last/out/${k}`]: null, [`predict/${gKey()}/${k}`]: null };
+      const o = { ...back, [`pub/alive/${k}`]: true, 'gm/players': players, 'gm/winner': w, [`pub/last/out/${k}`]: null, [`predict/${gKey()}/${k}`]: null };
       if (p.phase === 'end' && !w) {
         const b = r.gm.before, t = set()[b];
         Object.assign(o, still(b), { 'pub/winner': null, 'pub/reveal': null });
