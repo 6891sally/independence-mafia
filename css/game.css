@@ -196,3 +196,4 @@ dialog .paper{border:0}
 .gone b{font:400 24px/1.3 Jua,sans-serif;color:var(--moon)}
 .talkview .gone{font-size:clamp(20px,3vh,32px);margin-block:.4em}.talkview .gone b{font-size:clamp(26px,4.4vh,46px)}
 @media(max-height:480px){.gone{font-size:15px}.gone b{font-size:18px}}
+.gone .brief{background:#fbf3dd;color:#2b1d1a;border-radius:8px;padding:2px 14px;font-weight:700}.gone .brief b{font:inherit;font-weight:800;color:#b9331f}

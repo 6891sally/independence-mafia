@@ -14,11 +14,12 @@ export const DAYS = ['첫째', '둘째', '셋째', '넷째', '다섯째', '여�
 export const day = (r) => (DAYS[r - 1] ? DAYS[r - 1] + ' 날' : r + '일째');
 export const isJp = (role) => role === '친일파' || role === '헌병';
 // 서재필의 신문 기사 (아침에 모두에게 보임)
-export const paper = (n) => (n ? `<div class="news"><p class="mast">독립신문</p><p class="head">${jo(no(n.t), '은')} <b>${n.role}</b>${jo(n.role, '이') === n.role + '가' ? '예요' : '이에요'}</p></div>` : '');
-// 토의하는 동안 계속 보이는 탈락 안내
+const story = (n) => `${jo(no(n.t), '은')} <b>${n.role}</b>${jo(n.role, '이') === n.role + '가' ? '예요' : '이에요'}`;
+export const paper = (n) => (n ? `<div class="news"><p class="mast">독립신문</p><p class="head">${story(n)}</p></div>` : '');
+// 토의하는 동안 계속 보이는 탈락 안내와 신문 내용
 export function gone(pub) {
   const now = keys(pub.last?.out), old = keys(pub.open).filter((k) => !pub.alive?.[k] && !now.includes(k));
-  return `<p class="gone"><b>어젯밤 탈락: ${now.length ? list(now) : '없음'}</b>${old.length ? `<span>그 전 탈락: ${old.map((k) => num(k) + '번').join(', ')}</span>` : ''}</p>`;
+  return `<p class="gone"><b>어젯밤 탈락: ${now.length ? list(now) : '없음'}</b>${old.length ? `<span>그 전 탈락: ${old.map((k) => num(k) + '번').join(', ')}</span>` : ''}${pub.last?.news ? `<span class="brief">독립신문: ${story(pub.last.news)}</span>` : ''}</p>`;
 }
 export const TEAM = { kr: '대한민국 팀', jp: '친일파 팀' };
 export const cols = (n) => (n <= 12 ? 6 : n <= 21 ? 7 : n <= 24 ? 8 : 10);
