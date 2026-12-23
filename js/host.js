@@ -5,7 +5,7 @@ import { qrSVG } from './qr.js';
 import { NAMES, setNames, saved, jo } from './names.js';
 import { backdrop, patriots, traitors } from './art.js';
 import { createRoom, makeReferee, cleanup, baseCounts, fullCounts, openNumbers, problem, DEFAULTS } from './referee.js';
-import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble, paper } from './common.js';
+import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble, paper, gone } from './common.js';
 
 backdrop();
 const emu = new URLSearchParams(location.search).get('emu');
@@ -64,7 +64,7 @@ function view() {
     case 'night': return `<h2>밤이 되었어요. 말하지 말고 한 명을 고르세요</h2><p class="count">투표가 아니에요. 역할마다 고르는 뜻이 달라요</p><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('picks')}명이 골랐어요</p>`;
     case 'aim': return `<h2>게임을 시작하기 전이에요. 한 명을 고르세요</h2><p class="count">투표가 아니에요. 역할마다 고르는 뜻이 달라요</p><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('picks')}명이 골랐어요</p>`;
     case 'morning': return p.last?.news ? `<div class="withnews"><div>${outs()}</div>${paper(p.last.news)}</div>${boardView()}` : `${outs()}${boardView()}`;
-    case 'talk': return `<div class="talkview"><div><h2>누가<br>친일파일까요?</h2><p class="time" id="time"></p><p class="count">태블릿에 생각을 써 보세요</p></div><div id="log">${talkList(room.chat?.[`g${p.game}r${p.round}`]).slice(-30).map((m) => bubble(m)).join('') || '<p class="small">글을 쓰면 여기에 나와요.</p>'}</div></div>`;
+    case 'talk': return `<div class="talkview"><div><h2>누가<br>친일파일까요?</h2><p class="time" id="time"></p>${gone(p)}<p class="count">태블릿에 생각을 써 보세요</p></div><div id="log">${talkList(room.chat?.[`g${p.game}r${p.round}`]).slice(-30).map((m) => bubble(m)).join('') || '<p class="small">글을 쓰면 여기에 나와요.</p>'}</div></div>`;
     case 'vote': return `<h2>${p.cand ? `${list(keys(p.cand))} 중에서 다시 투표하세요` : '탈락할 사람에게 투표하세요'}</h2><p class="time" id="time"></p><p class="count">${n}명 중 ${picked('votes')}명이 투표했어요</p>`;
     case 'result': return `${outs()}<p class="count">${p.last?.total}명 중 ${p.last?.voted}명이 투표했어요</p>${boardView()}`;
     case 'end': return `<div style="--h:clamp(100px,19vh,210px)">${p.winner === 'jp' ? traitors() : patriots()}</div><h2 style="color:var(--moon)">${TEAM[p.winner] ? TEAM[p.winner] + ' 승리!' : '게임이 끝났어요'}</h2>${people(p.reveal, p.alive)}`;

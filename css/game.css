@@ -191,3 +191,8 @@ dialog .paper{border:0}
 .set .wide{grid-column:span 2}
 @media(max-width:900px){.set.v2{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.set .wide{grid-column:auto}}
 .moon .big.two.many{font-size:clamp(24px,6vh,46px)}
+/* 토의 중 탈락 안내 */
+.gone{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:center;align-items:baseline;font-size:18px;line-height:1.35;color:var(--pale);flex:none}
+.gone b{font:400 24px/1.3 Jua,sans-serif;color:var(--moon)}
+.talkview .gone{font-size:clamp(20px,3vh,32px);margin-block:.4em}.talkview .gone b{font-size:clamp(26px,4.4vh,46px)}
+@media(max-height:480px){.gone{font-size:15px}.gone b{font-size:18px}}

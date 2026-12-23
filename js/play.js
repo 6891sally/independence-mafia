@@ -5,7 +5,7 @@ import { isBad } from './filter.js';
 import { NAMES, setNames, jo } from './names.js';
 import { backdrop, patriots, flower } from './art.js';
 import { num } from './engine.js';
-import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble, paper } from './common.js';
+import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble, paper, gone } from './common.js';
 
 backdrop();
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -108,8 +108,8 @@ function stage() {
     ? '<div class="moon"><p class="big two">준비<br>끝</p></div><h2>친구들을 기다려요</h2><p class="small">내 역할은 게임이 끝날 때까지 비밀이에요.</p>'
     : `<div class="moon"><p class="big">${num(me)}</p><span>번의 역할</span></div><h2>나만 화면을 보세요</h2><button class="go" data-act="card">내 역할 보기</button>`;
   if (pub.phase === 'morning' || pub.phase === 'result') return `${pub.phase === 'morning' && pub.last?.news ? `<div class="withnews">${outs()}${paper(pub.last.news)}</div>` : outs()}<h2>${outText()}</h2>${alive() ? '' : guess()}`;
-  if (pub.phase === 'talk' && alive()) return '<div id="log" aria-live="polite"></div><form id="say"><input id="text" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="하고 싶은 말" placeholder="누가 친일파일까요? 생각을 써 보세요"><button class="go">보내기</button></form><p class="warn" id="tip" role="status"></p>';
-  if (!alive()) return `<h2 class="small" style="font-size:22px">나는 탈락했어요. 조용히 지켜봐 주세요.</h2>${guess()}${pub.phase === 'talk' ? '<div id="log" aria-live="polite"></div>' : ''}`;
+  if (pub.phase === 'talk' && alive()) return gone(pub) + '<div id="log" aria-live="polite"></div><form id="say"><input id="text" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="하고 싶은 말" placeholder="누가 친일파일까요? 생각을 써 보세요"><button class="go">보내기</button></form><p class="warn" id="tip" role="status"></p>';
+  if (!alive()) return `<h2 class="small" style="font-size:22px">나는 탈락했어요. 조용히 지켜봐 주세요.</h2>${guess()}${pub.phase === 'talk' ? gone(pub) + '<div id="log" aria-live="polite"></div>' : ''}`;
   const night = pub.phase !== 'vote', c = night ? picks[me] : vote; // 밤과 시작 전 정하기는 같은 모양
   const tip = msg || (pub.paused ? '선생님이 잠시 멈췄어요.' : !open() ? '시간이 끝났어요. 선생님을 기다려요.' : c ? `${jo(no(c), '을')} 골랐어요. 시간이 끝나기 전까지 바꿀 수 있어요.` : '번호를 누르면 골라져요.');
   return `<h2>${night ? '한 명을 고르세요' : pub.cand ? `${list(keys(pub.cand))} 중에서 다시 투표하세요` : '탈락할 사람에게 투표하세요'}</h2>${board(c)}<p class="warn" role="status">${tip}</p>`;
