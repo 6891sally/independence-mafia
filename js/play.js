@@ -169,7 +169,7 @@ let shown = {};
 function put(sel, html) { html = lead(html); if (shown[sel] === html) return false; shown[sel] = html; $(sel).innerHTML = html; return true; }
 function draw() {
   const inGame = code && pub && me && pub.phase !== 'lobby' && secret;
-  const head = code && pub ? `<span class="chip">${me ? no(me) : '방 ' + code}</span><h1>${me ? title(pub) : '번호 고르기'}</h1><span class="clock" id="clock"></span>` : '';
+  const head = code && pub ? `<span class="chip">${me ? no(me) : '방 ' + code}</span><h1>${me ? title(pub) : pub.kid && pub.phase === 'lobby' ? '이름 쓰기' : '번호 고르기'}</h1><span class="clock" id="clock"></span>` : '';
   const foot = inGame && pub.phase !== 'end' ? `<div id="memo">${pub.phase === 'role' ? '<p>쪽지 칸이에요. 게임을 하면 여기에 기록이 남아요.</p>' : memo()}</div><button data-act="card">내 역할</button>` : '';
   const typed = $('#code')?.value, wrote = $('#myname')?.value ?? store.get('mafia-nick') ?? '';
   document.body.classList.toggle('talk', !!inGame && pub.phase === 'talk');

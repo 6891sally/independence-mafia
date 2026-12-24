@@ -13,7 +13,7 @@ backdrop();
 const emu = new URLSearchParams(location.search).get('emu');
 const KID = !!document.body.dataset.kid;
 const KEY = (KID ? 'mafia-kid-host' : 'mafia-host') + (emu || '');
-let db, code = '', room = null, ref = null, off = null, offHost = null, busy = false, asked = '', until = 0, wasLeft = -1;
+let db, code = '', room = null, ref = null, off = null, offHost = null, busy = false, asked = '', until = 0, wasLeft = -1, teach = KID;
 // 학생끼리 하기가 열려 있는 남은 시간(분). 0이면 닫힘
 const left = () => (db && until > db.now() ? Math.ceil((until - db.now()) / 60000) : 0);
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: (v) => { try { localStorage.setItem(KEY, v); } catch {} } };
@@ -65,7 +65,7 @@ function kidSet() {
 const kidProblem = (s) => (s.n < 4 ? '네 명이 모이면 시작할 수 있어요.' : problem(s));
 function kidLobby() {
   const s = kidSet(), c = fullCounts(s), ks = keys(room.seats);
-  return `<div class="lobby"><div class="left"><p class="count">방 번호</p><p class="big">${code}</p><div class="qr">${qrSVG(link('play.html'))}</div><p class="small">친구들은 [학생 들어가기]를 누르고 이 번호와 이름을 써요.</p></div>
+  return `<div class="lobby"><div class="left"><p class="count">방 번호</p><p class="big">${code}</p><div class="qr">${qrSVG(link('play.html'))}</div><p class="small">친구들은 [참여하기]를 누르고 이 번호와 이름을 써요.</p></div>
   <div class="right"><h2>${ks.length}명이 들어왔어요</h2>
   <div class="board" style="grid-template-columns:repeat(8,minmax(0,1fr))">${ks.map((k) => `<button data-num="${k}" class="on"><b>${num(k)}</b>${NAMES[k] ? `<small>${NAMES[k]}</small>` : ''}</button>`).join('')}</div>
   <div class="set v2"><div class="wide"><b>버전</b><span class="pickone">${[1, 2].map((v) => `<button data-ver="${v}" aria-pressed="${s.ver === v}">버전 ${v}</button>`).join('')}</span></div><div class="wide"><b>역할 수</b><span class="pickone"><button data-act="auto" aria-pressed="${s.auto !== false}">추천대로</button></span></div>
@@ -97,7 +97,8 @@ function view() {
 const NEXT = { lobby: '역할 나누고 시작하기', role: '다음: 밤', aim: '다음: 밤', night: '다음: 아침', morning: '다음: 토의', talk: '다음: 투표', vote: '다음: 투표 결과', result: '다음: 밤' };
 function bar() {
   if (KID && !left()) return '';
-  if (!code) return `<button class="go" data-act="create" ${busy ? 'disabled' : ''}>${KID ? '방 만들기' : '새 방 만들기'}</button>${KID ? '' : `<button data-act="kids">${left() ? `학생끼리 하기 (${left()}분 남음)` : '학생끼리 하기'}</button>`}`;
+  if (!code && !teach) return db ? '<button class="go" data-act="login">선생님 비밀번호 쓰기</button>' : '';
+  if (!code) return `<button class="go" data-act="create" ${busy ? 'disabled' : ''}>${KID ? '방 만들기' : '새 방 만들기'}</button>${KID ? '' : `<button data-act="kids">${left() ? `학생 방 만들기 열림 (${left()}분 남음)` : '학생 방 만들기 열기'}</button>`}`;
   if (!room?.gm) return '';
   const p = room.pub, w = room.gm.winner && (p.phase === 'morning' || p.phase === 'result');
   if (p.phase === 'end') return `<button class="go" data-act="again">같은 방에서 다시 하기</button><button data-act="menu">더 보기</button>`;
@@ -166,7 +167,7 @@ function next(say = ask) {
 function menu() {
   const p = room.pub, game = !['lobby', 'end'].includes(p.phase), out = p.phase === 'lobby' ? [] : keys(p.open).filter((k) => !p.alive?.[k]);
   ask('더 보기', '', [
-    ...(KID ? [] : [['선생님 창 열기', teacher], ['학생끼리 하기', kids]]),
+    ...(KID ? [] : [['선생님 창 열기', teacher], ['학생 방 만들기 열기', kids]]),
     ...(out.length ? [['탈락 되돌리기', () => ask('누구를 되돌릴까요?', '누르면 다시 게임에 참여해요.', [...out.map((k) => [no(k), () => run(() => ref.revive(k))]), ['닫기', null, 'link']])]] : []),
     ...(keys(room.seats).length ? [['태블릿 바꾸기', () => ask('몇 번의 자리를 비울까요?', '비운 번호로 다른 태블릿이 들어올 수 있어요. 역할은 그대로예요.', [...keys(room.seats).map((k) => [no(k), () => run(() => ref.release(k))]), ['닫기', null, 'link']])]] : []),
     ...(game ? [['게임 끝내기', () => ask('게임을 지금 끝낼까요?', '모든 역할이 공개돼요.', [['아니요', null], ['끝내기', () => run(ref.stop), 'go']])]] : []),
@@ -191,10 +192,12 @@ async function onlyTeacher(f, must) {
   };
 }
 $('#dlg').addEventListener('click', (e) => { if (e.target.closest('[data-shut]')) $('#dlg').close(); });
+// 선생님 화면에 처음 들어올 때 비밀번호를 물어봄 (기기마다 한 번)
+const login = () => onlyTeacher(() => { teach = true; draw(); });
 function kids() { run(() => onlyTeacher(kidsMenu, true)); }
 function kidsMenu() {
   const open = (m) => () => run(() => db.set('open', Math.round(db.now()) + m * 60000)), n = left();
-  ask('학생끼리 하기', n ? `지금 열려 있어요. <b>${n}분</b> 남았어요. 닫으면 학생들이 하던 게임도 멈춰요.` : '지금은 닫혀 있어요. 열면 학생이 첫 화면의 [사회자 하기]로 방을 만들 수 있어요. 시간이 지나면 저절로 닫혀요.', [
+  ask('학생 방 만들기', n ? `지금 열려 있어요. <b>${n}분</b> 남았어요. 첫 화면에 [새 방 만들기 (사회자)] 버튼이 보여요. 닫으면 학생들이 하던 게임도 멈춰요.` : '지금은 닫혀 있어요. 열면 첫 화면에 [새 방 만들기 (사회자)] 버튼이 생겨요. 시간이 지나면 저절로 닫혀요.', [
     [n ? '지금부터 40분' : '40분 열기', open(40), n ? '' : 'go'], [n ? '지금부터 80분' : '80분 열기', open(80)], ...(n ? [['지금 닫기', () => run(() => db.set('open', 0)), 'go']] : []), ['돌아가기', null, 'link']]);
 }
 // 선생님 창: 같은 컴퓨터에 따로 여는 창. TV에 똑같이 비치는 상태(복제)면 먼저 알려 줌
@@ -227,6 +230,7 @@ document.addEventListener('click', (e) => {
   const { act, step: id, d, kill, ver, rule, num: k } = b.dataset, s = room?.gm && (KID && room.pub.phase === 'lobby' ? kidSet() : { ...DEFAULTS, ...room.gm.set });
   if (act === 'create' && KID) run(async () => openRoom(await createRoom(db, { ...DEFAULTS, size: 30, auto: true }, true)));
   else if (act === 'create') run(() => onlyTeacher(make));
+  if (act === 'login') run(login);
   if (act === 'kids') kids();
   if (act === 'book') openBook();
   if (act === 'auto') run(() => ref.setup({ auto: true }));
@@ -256,4 +260,5 @@ try {
   const c = store.get();
   const mine = c && await db.get(`rooms/${c}/meta/host`).catch(() => null);
   if (mine === db.uid) openRoom(c); else draw();
+  if (code) teach = true; else if (!KID) await login();
 } catch (e) { failed('#main', e); }

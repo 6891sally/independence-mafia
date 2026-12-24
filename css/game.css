@@ -214,3 +214,5 @@ dialog .paper{border:0}
 #book .people button,#book .talkrow button{color:var(--paper)}
 #stage input.name{font-size:44px;height:84px;width:min(100%,420px);letter-spacing:0}
 [data-kid] .lobby .board{grid-auto-rows:minmax(52px,auto)}[data-kid] .lobby .board small{margin-top:2px;font-size:15px}
+[data-kid] #bar{flex-wrap:nowrap;gap:10px}[data-kid] #bar .go{flex:1 1 180px}[data-kid] #bar button:not(.go){flex:none;font-size:20px;padding:12px 16px}
+@media(max-width:800px){[data-kid] #bar{flex-wrap:wrap}}
