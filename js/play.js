@@ -2,9 +2,9 @@
 import { connect } from './net.js';
 import { ROLES } from './roles.js';
 import { isBad } from './filter.js';
-import { NAMES, setNames, jo } from './names.js';
+import { NAMES, setNames, jo, clean } from './names.js';
 import { backdrop, patriots, flower } from './art.js';
-import { num } from './engine.js';
+import { num, rnd } from './engine.js';
 import { $, keys, no, list, cols, clock, title, day, TEAM, failed, offline, people, talkList, bubble, paper, gone } from './common.js';
 
 backdrop();
@@ -33,7 +33,7 @@ async function enter(c) {
   offs.push(db.on(`${base()}/pub`, (v) => { if (!v) return leave('방이 닫혔어요.'); pub = v; follow(); draw(); }));
   offs.push(db.on(`${base()}/seats`, (v) => { seats = v || {}; draw(); }));
   offs.push(db.on(`${base()}/uids/${db.uid}`, (v) => {
-    if (me && !v && !first) msg = '선생님이 자리를 비웠어요. 번호를 다시 골라 주세요.';
+    if (me && !v && !first && !busy) msg = pub?.kid ? '자리에서 나왔어요. 다시 들어와 주세요.' : '선생님이 자리를 비웠어요. 번호를 다시 골라 주세요.';
     first = false; me = v; follow(); draw();
   }));
 }
@@ -95,9 +95,10 @@ function stage() {
   if (!me) {
     const ks = keys(pub.open);
     const free = ks.some((k) => !seats[k]);
+    if (pub.kid && pub.phase === 'lobby') return `<form class="join" id="nick">${patriots()}<h2>이름을 써 주세요</h2><input id="myname" class="name" maxlength="8" autocomplete="off" aria-label="이름" placeholder="이름"><button class="go" ${busy ? 'disabled' : ''}>들어가기</button><p class="warn" role="status">${msg}</p></form>`;
     return `<h2>${free ? '내 출석 번호를 누르세요' : '빈자리가 없어요. 선생님을 불러 주세요.'}</h2><div class="board" style="grid-template-columns:repeat(${cols(ks.length)},minmax(0,1fr))">${ks.map((k) => `<button data-seat="${k}" ${seats[k] || busy ? 'disabled' : ''}><b>${num(k)}</b>${seats[k] ? '<small>들어옴</small>' : ''}</button>`).join('')}</div><p class="warn" role="status">${msg}</p>`;
   }
-  if (pub.phase === 'lobby') return `<div class="moon"><p class="big">${num(me)}</p><span>번</span></div><div class="sign">${flower()}<h2>${NAMES[me] ? NAMES[me] + ', ' : ''}들어왔어요. 친구들을 기다려요</h2>${flower()}</div><button data-act="unseat">번호를 잘못 골랐어요</button><p class="warn" role="status">${msg}</p>`;
+  if (pub.phase === 'lobby') return `<div class="moon"><p class="big">${num(me)}</p><span>번</span></div><div class="sign">${flower()}<h2>${NAMES[me] ? NAMES[me] + ', ' : ''}들어왔어요. 친구들을 기다려요</h2>${flower()}</div><button data-act="unseat">${pub.kid ? '이름을 다시 쓸래요' : '번호를 잘못 골랐어요'}</button><p class="warn" role="status">${msg}</p>`;
   if (!secret) return '<h2>불러오고 있어요</h2>';
   if (pub.phase === 'end') {
     const mine = pub.reveal?.[me], w = pub.winner;
@@ -149,7 +150,7 @@ function drawChat() {
   if (box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; box.scrollTop = box.scrollHeight; }
   const t = $('#text'); if (!t) return;
   const can = open(); $('#say button').disabled = !can || sending;
-  if (!can) $('#tip').textContent = pub.paused ? '선생님이 잠시 멈췄어요.' : '토의 시간이 끝났어요.';
+  if (!can) $('#tip').textContent = lead(pub.paused ? '선생님이 잠시 멈췄어요.' : '토의 시간이 끝났어요.');
   else if (/멈췄|끝났/.test($('#tip').textContent)) $('#tip').textContent = '';
 }
 async function say() {
@@ -162,17 +163,19 @@ async function say() {
   catch { tip(open() ? '보내지 못했어요. 조금 뒤에 다시 눌러 주세요.' : '토의 시간이 끝났어요.'); }
   setTimeout(() => { sending = false; drawChat(); }, 1600);
 }
+// 학생끼리 하는 방에서는 선생님 대신 사회자가 진행함
+const lead = (t) => (pub?.kid ? t.replace(/선생님이/g, '사회자가').replace(/선생님을/g, '사회자를') : t);
 let shown = {};
-function put(sel, html) { if (shown[sel] === html) return false; shown[sel] = html; $(sel).innerHTML = html; return true; }
+function put(sel, html) { html = lead(html); if (shown[sel] === html) return false; shown[sel] = html; $(sel).innerHTML = html; return true; }
 function draw() {
   const inGame = code && pub && me && pub.phase !== 'lobby' && secret;
   const head = code && pub ? `<span class="chip">${me ? no(me) : '방 ' + code}</span><h1>${me ? title(pub) : '번호 고르기'}</h1><span class="clock" id="clock"></span>` : '';
   const foot = inGame && pub.phase !== 'end' ? `<div id="memo">${pub.phase === 'role' ? '<p>쪽지 칸이에요. 게임을 하면 여기에 기록이 남아요.</p>' : memo()}</div><button data-act="card">내 역할</button>` : '';
-  const typed = $('#code')?.value;
+  const typed = $('#code')?.value, wrote = $('#myname')?.value ?? store.get('mafia-nick') ?? '';
   document.body.classList.toggle('talk', !!inGame && pub.phase === 'talk');
-  $('#wait').hidden = !(code && pub?.hostOn === false);
+  $('#wait').hidden = !(code && pub?.hostOn === false); $('#wait').textContent = `${pub?.kid ? '사회자' : '선생님'} 화면을 기다리고 있어요.`;
   // 바뀐 곳만 새로 그림. 시계는 머리글과 따로 움직임
-  put('#play>header', head); if (put('#stage', stage()) && $('#code') && typed) $('#code').value = typed; put('#foot', foot);
+  put('#play>header', head); if (put('#stage', stage())) { if ($('#code') && typed) $('#code').value = typed; if ($('#myname')) $('#myname').value = wrote; } put('#foot', foot);
   drawChat(); tick();
 }
 let wasOpen = null;
@@ -212,9 +215,23 @@ async function sit(k) {
   catch { msg = `${jo(no(k), '은')} 다른 친구가 먼저 들어왔어요. 내 번호가 맞으면 선생님을 불러 주세요.`; }
   busy = false; draw();
 }
+// 학생끼리 하는 방: 이름만 쓰면 빈 번호가 저절로 붙음. 여럿이 한꺼번에 들어와 겹치면 다른 번호로 다시 해 봄
+async function join() {
+  const n = clean($('#myname').value); msg = '';
+  if (!n || isBad(n)) { msg = n ? '이름을 바르게 써 주세요.' : '이름을 한글이나 영어로 써 주세요.'; return draw(); }
+  store.set('mafia-nick', n); busy = true; draw();
+  let done = false;
+  for (let i = 0; i < 12 && !done && pub?.phase === 'lobby'; i++) {
+    const free = keys(pub.open).filter((k) => !seats[k]); if (!free.length) break;
+    const k = free[rnd(Math.min(free.length, 1 + i * 3))];
+    try { await db.update(base(), { [`seats/${k}`]: db.uid, [`uids/${db.uid}`]: k, [`names/${k}`]: n }); done = true; } catch { await new Promise((r) => setTimeout(r, 100 + rnd(300))); }
+  }
+  msg = done ? '' : pub?.phase === 'lobby' ? '들어가지 못했어요. 다시 눌러 주세요.' : '게임이 이미 시작했어요.';
+  busy = false; draw();
+}
 // 글쇠판이 올라와 화면이 줄어도 가장 최근 글이 보이게 함
 addEventListener('resize', () => { const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; });
-document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'say') say(); else enter($('#code').value.trim()); });
+document.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'say') say(); else if (e.target.id === 'nick') join(); else enter($('#code').value.trim()); });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   const { k, seat, guess: g, act } = b.dataset;
@@ -223,7 +240,7 @@ document.addEventListener('click', (e) => {
   if (g) db.set(`${base()}/predict/${gameOf}`, g).catch(() => {});
   if (act === 'card') openCard();
   if (act === 'hide') doneCard();
-  if (act === 'unseat') db.update(base(), { [`seats/${me}`]: null, [`uids/${db.uid}`]: null }).then(() => { msg = ''; draw(); }).catch(() => {});
+  if (act === 'unseat') db.update(base(), { [`seats/${me}`]: null, [`uids/${db.uid}`]: null, ...(pub.kid ? { [`names/${me}`]: null } : {}) }).then(() => { msg = ''; draw(); }).catch(() => {});
 });
 addEventListener('contextmenu', (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 

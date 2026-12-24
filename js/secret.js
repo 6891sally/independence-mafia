@@ -2,8 +2,9 @@
 import { connect } from './net.js';
 import { num } from './engine.js';
 import { backdrop } from './art.js';
-import { NAMES, setNames, parseNames, saved, save, jo } from './names.js';
-import { $, keys, no, list, title, clock, isJp, failed, offline, talkList, esc } from './common.js';
+import { NAMES, setNames, parseNames, saved, save } from './names.js';
+import { tally, roster } from './roster.js';
+import { $, keys, no, title, clock, failed, offline } from './common.js';
 
 const q = new URLSearchParams(location.search), chan = new BroadcastChannel('mafia-teacher' + (q.get('emu') || ''));
 backdrop();
@@ -11,7 +12,6 @@ const box = $('#secret'), D = {};
 let db, code = q.get('room') || '', bar = null, ok = false, hidden = true, offs = [], gameOffs = [], gameOf = '', byRole = true, msg = '';
 const stop = (a) => { a.forEach((f) => f()); a.length = 0; };
 const base = () => `rooms/${code}`;
-const ORDER = ['친일파', '헌병', '의열단', '광혜원', '신민회', '서재필', '의사', '독립군', '윤봉길', '독립운동가'];
 
 async function enter(c) {
   if (!/^\d{4}$/.test(c) || !(await db.get(`rooms/${c}/pub`).catch(() => null))) { code = ''; msg = '방 번호를 다시 확인해 주세요.'; return draw(); }
@@ -68,15 +68,9 @@ function draw() {
   if (!ok) { box.innerHTML = `<div class="join"><h1>선생님 창</h1><p>이 창은 방을 만든 컴퓨터에서만 볼 수 있어요. 진행 화면의 [더 보기]에서 [선생님 창 열기]를 눌러 주세요.</p></div>`; return; }
   if (!p || p.phase === 'lobby') { box.innerHTML = `<div class="join"><h1>선생님 창</h1><p>준비됐어요. 게임을 시작하면 역할이 나와요.</p>${nameBox()}${mirror()}</div>`; return; }
   if (hidden || !D.secret) { box.innerHTML = `<div class="join"><h1>선생님 창</h1><p>누르면 모든 학생의 역할이 보여요. 이 창이 TV가 아니라 <b>선생님 모니터</b>에 있는지 먼저 확인하세요.</p>${mirror()}<button class="go" data-act="show">명단 보기</button></div>`; return; }
-  const now = p.phase === 'night' || p.phase === 'aim' ? D.picks : p.phase === 'vote' ? D.votes : null;
-  const ks = keys(D.secret); if (byRole) ks.sort((a, b) => ORDER.indexOf(D.secret[a].role) - ORDER.indexOf(D.secret[b].role) || num(a) - num(b));
-  const on = ks.filter((k) => p.alive?.[k]), jp = on.filter((k) => isJp(D.secret[k].role)).length;
-  const logs = Object.values(D.log || {}).sort((a, b) => b.round - a.round || (b.type === 'vote') - (a.type === 'vote') || (b.again || 0) - (a.again || 0));
-  box.innerHTML = `<h1>${title(p)}</h1><p class="panel">친일파 팀 <b>${jp}명</b>, 대한민국 팀 <b>${on.length - jp}명</b> 남음</p>
+  box.innerHTML = `<h1>${title(p)}</h1>${tally(p, D)}
   <div><button data-act="hide">가리기</button> <button data-act="sort">${byRole ? '번호 순서로' : '역할 순서로'}</button> <button data-act="names">학생 이름 등록</button></div>
-  <div class="cols"><div class="people">${ks.map((k) => { const s = D.secret[k], a = p.alive?.[k], t = now?.[k]; return `<div class="${isJp(s.role) ? 'jp' : 'kr'}${a ? '' : ' gone'}"><span class="n">${num(k)}</span><p>${NAMES[k] ? `<em>${NAMES[k]}</em> ` : ''}<b>${s.role}</b> ${s.who || ''}${s.turned ? ' (친일파로 변함)' : ''}${s.life ? ` (목숨 ${s.life}개)` : ''}${s.role === '윤봉길' && D.aim ? ` (${jo(no(D.aim), '과')} 함께 탈락)` : ''}<small>${a ? (now ? (t ? `${jo(no(t), '을')} 골랐어요` : '아직 안 골랐어요') : '참여 중') : '탈락'}${D.online?.[k] ? '' : ' · 연결 끊김'}</small></p>${a || p.phase === 'role' ? '' : `<button data-back="${k}">되돌리기</button>`}</div>`; }).join('')}</div>
-  <div class="side">${D.chat ? `<h2>토의 글</h2>${talkList(D.chat).reverse().map((m) => `<p class="panel talkrow"><span><b>${no(m.n)}</b> ${esc(m.t)}</span><button data-del="${esc(m.id)}">지우기</button></p>`).join('')}` : ''}
-  <h2>지난 기록</h2>${logs.map((l) => `<p class="panel"><b>${l.round}일째 ${l.type === 'night' ? '밤' : l.again ? '재투표' : '투표'}</b><br>${l.type === 'night' ? `친일파가 고른 사람: ${list(keys(l.kills)) || '없음'}<br>살려 준 사람: ${list(keys(l.saved)) || '없음'}<br>` : l.tie ? `표가 같았어요${keys(l.tied).length ? ': ' + list(keys(l.tied)) : ''}<br>` : ''}탈락: ${list(keys(l.out)) || '없음'}${keys(l.held).length ? `<br>목숨이 줄었지만 버틴 사람: ${list(keys(l.held))}` : ''}${l.chained ? `<br>윤봉길과 함께 탈락: ${no(l.chained)}` : ''}${l.turned ? `<br>헌병 ${jo(no(l.turned), '이')} 친일파로 변함` : ''}${l.news ? `<br>신문: ${no(l.news.t)} ${l.news.role}` : ''}</p>`).join('') || '<p class="small">아직 기록이 없어요.</p>'}</div></div>`;
+  ${roster(p, D, byRole)}`;
 }
 document.addEventListener('submit', (e) => { e.preventDefault(); enter($('#code').value.trim()); });
 document.addEventListener('click', (e) => {

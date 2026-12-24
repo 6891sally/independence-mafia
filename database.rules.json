@@ -24,6 +24,27 @@
       }
     },
     "mafia": {
+      "key": {
+        ".write": "auth != null && newData.exists() && (!data.exists() || root.child('mafia/teachers/' + auth.uid).val() === root.child('mafia/key').val())",
+        ".validate": "newData.isString() && newData.val().length >= 4 && newData.val().length <= 30"
+      },
+      "teachers": {
+        "$u": {
+          ".write": "auth != null && auth.uid === $u && newData.exists()",
+          ".validate": "newData.isString() && newData.val() === newData.parent().parent().child('key').val()"
+        }
+      },
+      "hasKey": {
+        ".read": "auth != null && root.child('mafia/key').exists()"
+      },
+      "isTeacher": {
+        ".read": "auth != null && root.child('mafia/key').exists() && root.child('mafia/teachers/' + auth.uid).val() === root.child('mafia/key').val()"
+      },
+      "open": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('mafia/key').exists() && root.child('mafia/teachers/' + auth.uid).val() === root.child('mafia/key').val()",
+        ".validate": "newData.isNumber() && newData.val() <= now + 10800000"
+      },
       "index": {
         ".read": "auth != null",
         "$c": {
@@ -34,7 +55,7 @@
       "rooms": {
         "$c": {
           ".read": "auth != null && data.child('meta/host').val() === auth.uid",
-          ".write": "auth != null && ((!data.exists() && newData.child('meta/host').val() === auth.uid) || data.child('meta/host').val() === auth.uid || (!newData.exists() && data.child('meta/createdAt').val() < now - 86400000))",
+          ".write": "auth != null && ((!data.exists() && newData.child('meta/host').val() === auth.uid && (root.child('mafia/teachers/' + auth.uid).val() === root.child('mafia/key').val() || (newData.child('meta/kid').val() === true && root.child('mafia/open').val() > now))) || (data.child('meta/host').val() === auth.uid && (!newData.exists() || data.child('meta/kid').val() !== true || (newData.child('meta/kid').val() === true && root.child('mafia/open').val() > now))) || (!newData.exists() && data.child('meta/createdAt').val() < now - 86400000))",
           ".validate": "$c.matches(/^[0-9][0-9][0-9][0-9]$/) && newData.hasChildren(['meta', 'pub'])",
           "meta": {
             "host": {
@@ -42,6 +63,9 @@
             },
             "createdAt": {
               ".validate": "newData.val() === now || newData.val() === data.val()"
+            },
+            "kid": {
+              ".validate": "newData.val() === true"
             },
             "$other": {
               ".validate": false
@@ -141,7 +165,8 @@
           "names": {
             ".read": "(auth != null && (root.child('mafia/rooms/' + $c).child('meta/host').val() === auth.uid || root.child('mafia/rooms/' + $c).child('admins/' + auth.uid).val() === true)) || (auth != null && root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).exists())",
             "$n": {
-              ".validate": "newData.isString() && newData.val().length <= 8"
+              ".write": "auth != null && root.child('mafia/rooms/' + $c).child('meta/kid').val() === true && root.child('mafia/rooms/' + $c).child('pub/phase').val() === 'lobby' && (newData.exists() ? newData.parent().parent().child('uids/' + auth.uid).val() === $n : root.child('mafia/rooms/' + $c).child('uids/' + auth.uid).val() === $n)",
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 8 && !newData.val().matches(/(씨발|시발놈|병신|개새끼|지랄|좆|ㅅㅂ|ㅂㅅ|ㅄ|fuck)/i)"
             }
           },
           "chat": {

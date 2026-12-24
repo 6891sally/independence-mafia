@@ -6,6 +6,11 @@ const DAY = 86400000;
 export const DEFAULTS = { ver: 1, size: 20, absent: {}, counts: { 친일파: 5, 의사: 2, 독립군: 2 }, kill: 'auto', jpRule: 'count', aim: 30, night: 40, talk: 120, vote: 40 };
 // 버전을 바꿀 때 쓰는 기본 인원 (독립운동가는 나머지로 저절로 정해짐)
 export const baseCounts = (ver) => Object.fromEntries(Object.entries(ROLES[ver]).filter(([r]) => r !== '독립운동가').map(([r, v]) => [r, v.d]));
+// 학생끼리 할 때: 모인 인원에 맞는 추천 역할 수
+export function suggest(ver, n) {
+  const at = (min) => (n >= min ? 1 : 0), 친일파 = Math.max(1, Math.floor(n / 4));
+  return ver === 2 ? { 친일파, 헌병: at(14), 의열단: at(9), 광혜원: at(5), 신민회: at(6), 서재필: at(10), 독립군: at(8), 윤봉길: at(11) } : { 친일파, 의사: at(5) + at(14), 독립군: at(6) + at(14) };
+}
 const FRESH = { phase: 'lobby', round: 0, deadline: 0, left: 0, paused: false };
 
 // 게임에 참여하는 번호
@@ -28,14 +33,14 @@ export async function cleanup(db) {
   return old.length;
 }
 
-export async function createRoom(db, set = DEFAULTS) {
+export async function createRoom(db, set = DEFAULTS, kid = false) {
   const used = (await db.get('index')) || {};
   for (let i = 0; i < 20; i++) {
     const c = String(1000 + rnd(9000));
     if (used[c]) continue;
     try {
       await db.update('', {
-        [`rooms/${c}`]: { meta: { host: db.uid, createdAt: db.TS }, pub: { ...FRESH, ver: set.ver, game: 0, open: openNumbers(set) }, gm: { set } },
+        [`rooms/${c}`]: { meta: { host: db.uid, createdAt: db.TS, ...(kid ? { kid } : {}) }, pub: { ...FRESH, ...(kid ? { kid } : {}), ver: set.ver, game: 0, open: openNumbers(set) }, gm: { set } },
         [`index/${c}`]: db.TS
       });
       return c;
@@ -171,7 +176,7 @@ export function makeReferee(db, code, room) {
     // 다른 태블릿으로 들어올 수 있게 자리 비우기 (역할은 번호에 남아 있음)
     release(k) {
       const u = room().seats?.[k];
-      if (u) return up({ [`seats/${k}`]: null, [`uids/${u}`]: null, [`online/${k}`]: null });
+      if (u) return up({ [`seats/${k}`]: null, [`uids/${u}`]: null, [`online/${k}`]: null, ...(pub().kid && pub().phase === 'lobby' ? { [`names/${k}`]: null } : {}) });
     },
     allowPhone: (u) => up({ [`admins/${u}`]: true, [`adminReq/${u}`]: null }),
     denyPhone: (u) => up({ [`adminReq/${u}`]: null })
